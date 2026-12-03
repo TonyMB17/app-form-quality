@@ -84,6 +84,68 @@ class TableroTest extends TestCase
         $this->get('/tablero?digitador='.$outsideDigitador->id)->assertSessionHasErrors('digitador');
     }
 
+    public function test_excel_is_admin_only_and_contains_authorized_numeric_results(): void
+    {
+        $user = User::sole();
+        $this->get('/tablero/excel?seccion=completo')->assertForbidden();
+        $own = $user->establecimiento_id;
+        $this->survey($own, 1);
+        $other = DB::table('establecimientos')->where('id', '!=', $own)->value('id');
+        $this->survey($other, 1);
+        $user->role = 'administrador';
+        $user->save();
+        $this->actingAs($user);
+        $this->get('/tablero/excel?seccion=completo')->assertForbidden();
+        DB::table('administrador_establecimiento')->insert(['user_id'=>$user->id,'establecimiento_id'=>$own]);
+        $this->getJson('/tablero/excel?seccion=invalid')->assertUnprocessable();
+        $this->getJson('/tablero/excel?seccion=completo&eess='.$other)->assertUnprocessable();
+        DB::table('establecimientos')->where('id',$own)->update(['nombre'=>'=1+1']);
+        $response = $this->get('/tablero/excel?seccion=completo')->assertOk();
+        $path = $response->baseResponse->getFile()->getPathname();
+        try {
+            $book = \PhpOffice\PhpSpreadsheet\IOFactory::load($path);
+            $this->assertCount(9, $book->getAllSheets());
+            $q = $book->getSheetByName('Preguntas');
+            $this->assertEquals(1, $q->getCell('E2')->getValue());
+            $this->assertEquals(1, $q->getCell('H2')->getValue());
+            $this->assertEquals(0, $q->getCell('H4')->getValue());
+            $this->assertNull($q->getCell('H5')->getValue());
+            $this->assertEquals(1, $q->getCell('K5')->getValue());
+            $this->assertSame('s', $book->getSheetByName('Establecimientos')->getCell('A2')->getDataType());
+            $this->assertSame('=1+1', $book->getSheetByName('Establecimientos')->getCell('B2')->getValue());
+            $this->assertSame('s', $book->getSheetByName('Establecimientos')->getCell('B2')->getDataType());
+            $book->disconnectWorksheets();
+        } finally { unlink($path); }
+        $response = $this->get('/tablero/excel?seccion=microredes')->assertOk();
+        $path = $response->baseResponse->getFile()->getPathname();
+        try {
+            $book = \PhpOffice\PhpSpreadsheet\IOFactory::load($path);
+            $this->assertSame(['Resumen','Microredes','Microredes por pregunta'], $book->getSheetNames());
+            $book->disconnectWorksheets();
+        } finally { unlink($path); }
+        $response = $this->get('/tablero/excel?seccion=usuarios&digitador='.$user->id)->assertSessionHasErrors('digitador');
+        DB::table('respuestas')->delete();
+        DB::table('encuestas')->delete();
+        $response = $this->get('/tablero/excel?seccion=general')->assertOk();
+        $path = $response->baseResponse->getFile()->getPathname();
+        try {
+            $book = \PhpOffice\PhpSpreadsheet\IOFactory::load($path);
+            $this->assertSame(['Resumen','Dimensiones','Preguntas'], $book->getSheetNames());
+            $this->assertNull($book->getSheetByName('Preguntas')->getCell('H2')->getValue());
+            $this->assertSame('Sin datos válidos', $book->getSheetByName('Preguntas')->getCell('J2')->getValue());
+            $book->disconnectWorksheets();
+        } finally { unlink($path); }
+        $this->post('/salir');
+        $this->get('/tablero/excel?seccion=completo')->assertRedirect('/ingresar');
+    }
+
+    public function test_export_semaphore_uses_unrounded_thresholds(): void
+    {
+        foreach ([[10,6,'En proceso'],[10,4,'En proceso'],[10,3,'Por mejorar'],[10,7,'Aceptable'],[0,0,'Sin datos válidos']] as [$valid,$satisfied,$label]) {
+            $this->assertSame($label, \App\Support\ResultsWorkbook::metrics(['validos'=>$valid,'satisfechos'=>$satisfied])[5]);
+        }
+    }
+
     public function test_admin_must_have_explicit_scope_and_detail_uses_it(): void
     {
         $user = User::sole();

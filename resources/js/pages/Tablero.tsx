@@ -1,3 +1,4 @@
+import ResultsDownload from '../components/ResultsDownload';
 import QuestionCode from '../components/QuestionCode';
 import SearchableFilter from '../components/SearchableFilter';
 import RespondentStats, { type RespondentData } from '../components/RespondentStats';
@@ -60,6 +61,7 @@ export default function Tablero(p: Props) {
             <button className={`dashboard-clear-filter ${p.filtros.microred || p.filtros.eess || p.filtros.digitador ? 'is-active' : ''}`} onClick={() => router.get('/tablero', {}, { preserveState: true, preserveScroll: true, replace: true })} disabled={cargando || (!p.filtros.microred && !p.filtros.eess && !p.filtros.digitador)}>Limpiar filtros</button>
             <p className="filter-search-hint" role="status">{cargando ? 'Actualizando resultados…' : 'Escribe para buscar y selecciona una coincidencia. Los resultados se actualizan automáticamente.'}</p>
         </section>
+        {!p.es_digitador && <ResultsDownload filters={p.filtros} section={tab} disabled={cargando} />}
         <div className="actions refresh-toolbar"><label><input type="checkbox" checked={automatico} onChange={e => setAutomatico(e.target.checked)} /> Actualizar cada 30 segundos</label><button disabled={cargando} onClick={actualizar}>{cargando ? 'Actualizando…' : 'Actualizar ahora'}</button><span className="refresh-status" role="status">Última actualización: {p.actualizado} · Lima</span></div>
         {fallo && <p role="alert">No se pudo actualizar. Se conservan los últimos datos recibidos.</p>}
         <div className="results-tabs" role="tablist" aria-label="Estadísticas">{tabs.map((t, index) => <button key={t} id={`tab-${t}`} role="tab" aria-selected={tab === t} aria-controls={`panel-${t}`} tabIndex={tab === t ? 0 : -1} onClick={() => setTab(t)} onKeyDown={e => { const next = e.key === 'ArrowRight' ? (index + 1) % tabs.length : e.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : -1; if (next >= 0) { e.preventDefault(); setTab(tabs[next]); document.getElementById(`tab-${tabs[next]}`)?.focus(); } }}>{t === 'general' ? 'General' : t === 'microredes' ? 'Microredes' : t === 'establecimientos' ? 'Establecimientos' : 'Datos generales'}</button>)}</div>

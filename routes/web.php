@@ -10,6 +10,7 @@ Route::middleware('guest')->group(function () {
     Route::post('/ingresar', [\App\Http\Controllers\AuthController::class, 'store'])->middleware('throttle:20,1');
 });
 Route::middleware('auth')->group(function () {
+    Route::get('/tablero/excel', \App\Http\Controllers\ResultsExportController::class)->middleware('throttle:10,1')->name('tablero.excel');
     Route::get('/administracion/metas', [\App\Http\Controllers\Administracion\MetaController::class, 'index']);
     Route::put('/administracion/metas/{establecimiento}', [\App\Http\Controllers\Administracion\MetaController::class, 'update'])->whereNumber('establecimiento');
     Route::get('/encuestas/{encuesta}/foto', [\App\Http\Controllers\EncuestaController::class, 'photo'])->whereNumber('encuesta');

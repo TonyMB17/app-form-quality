@@ -1,7 +1,7 @@
 # Exportación de resultados a Excel
 
 Fecha: 2026-12-03. Etapa 1: revisión del código y definición del contenido.
-Este documento define la implementación pendiente; no añade todavía descargas ni modifica producción.
+Implementación local completada: servicio compartido ResultsData, generador ResultsWorkbook y ruta autenticada /tablero/excel. Botón exclusivo de administradores con reporte completo o sección actual. Pendiente despliegue y comprobación visual en producción.
 
 ## Fuentes revisadas
 
@@ -89,4 +89,4 @@ Almacenar porcentajes como proporciones numéricas con formato de Excel. Conserv
 - Catálogo completo de 22 preguntas, textos oficiales y dimensiones sin alteraciones.
 - Descarga completa y por sección sin truncamiento por paginación.
 
-Esta etapa es una revisión estática del repositorio local; no verifica los datos actuales de producción ni ejecuta pruebas de una descarga que todavía no existe.
+Validación local: suite de 44 pruebas (844 aserciones) y compilación TypeScript/Vite correctas. Las pruebas abren el XLSX generado y comprueban hojas, cifras, celdas numéricas, códigos como texto, ausencia de fórmulas inyectadas, datos vacíos, límites del semáforo y autorización del servidor. Los datos actuales de producción no se modificaron.
