@@ -475,4 +475,56 @@
 .download-spinner{animation:download-spin 1s linear infinite}
 [data-sonner-toaster]{font-family:inherit!important}
 @keyframes download-spin{to{transform:rotate(360deg)}}
+.admin-view.dashboard .filters.global-filters{
+    display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(0,1.35fr) minmax(0,1.15fr);
+    gap:14px;align-items:end;overflow:visible
+}
+.global-filter-footer{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.global-filter-footer .dashboard-clear-filter{display:inline-flex;align-items:center;gap:7px;font-size:13px}
+.admin-view.dashboard .dashboard-sections{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:5px;border-radius:14px}
+.admin-view.dashboard .dashboard-sections button{
+    display:flex;align-items:center;justify-content:center;gap:7px;min-width:0;min-height:46px;
+    padding:9px 6px;font-size:13px;line-height:1.35;white-space:normal;color:#574666
+}
+.admin-view.dashboard .dashboard-sections button[aria-selected=true]{color:#5c348e;background:#fff}
+.dashboard-sections svg,.territory-disclosure summary svg{flex:none}
+.dashboard .admin-page-actions .results-download{margin:0}
+.territory-disclosure,.question-groups>article{background:white;border:1px solid #e3daed;border-radius:14px;margin:16px 0}
+.territory-disclosure{padding:0 18px}
+.territory-disclosure>summary{display:flex;align-items:center;gap:10px;list-style:none;cursor:pointer;padding:17px 0;color:#684196;font-weight:750}
+.territory-disclosure>summary::-webkit-details-marker{display:none}
+.territory-disclosure>summary svg:last-child{margin-left:auto}
+.territory-disclosure[open]>summary svg:last-child{transform:rotate(180deg)}
+.territory-disclosure>.comparison-view-switch{width:fit-content;max-width:100%}
+.question-groups>article>header,.question-group-row{display:grid;align-items:center;gap:14px;padding:14px 18px;font-size:13px}
+.question-groups>article>header{grid-template-columns:minmax(0,1fr) auto auto auto;background:#f4eff9;border-radius:14px 14px 0 0}
+.question-groups>article>header h3{font-size:16px;margin:0}
+.question-group-row{grid-template-columns:auto minmax(0,1fr) 100px 138px;border-top:1px solid #eee8f4;line-height:1.55}
+.question-group-row>small,.question-group-row>div small{display:block;color:#71548e;font-size:12px;font-weight:700}
+.question-group-row>strong{text-align:right}
+.question-group-row>.result-badge{justify-self:end}
+.publication-form .official-toggle{display:flex;align-items:flex-start;gap:10px;margin:16px 0;cursor:pointer}
+.publication-form .official-toggle input[type=checkbox]{width:18px;height:18px;min-height:0;flex:none;margin:2px 0;accent-color:#7650a9}
+.official-toggle small{display:block;font-weight:500;color:#6e6379;margin-top:3px}
+.official-label{color:#176949;font-weight:700}
+@media(max-width:1020px){
+    .admin-view.dashboard .filters.global-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .admin-view.dashboard .dashboard-sections button{flex-direction:column;font-size:12px}
+}
+@media(max-width:670px){
+    .admin-view.dashboard .dashboard-sections{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .admin-view.dashboard .dashboard-sections button{flex-direction:row;text-align:left;justify-content:flex-start;padding:9px}
+    .dashboard-sections button:last-child{grid-column:1/-1}
+    .question-groups>article>header,.question-group-row{grid-template-columns:auto minmax(0,1fr);gap:9px;padding:12px}
+    .question-groups>article>header{grid-template-columns:minmax(0,1fr) auto}
+    .question-group-row>strong{text-align:left}
+    .territory-disclosure{padding:0 10px}
+    .dashboard .territory-disclosure .comparison-view-switch button{padding:8px;font-size:12px}
+    .dashboard .admin-page-actions .results-download{width:100%}
+    .dashboard .admin-page-actions .results-download-control,.dashboard .admin-page-actions .results-download-trigger{width:100%}
+}
+@media(max-width:540px){
+    .admin-view.dashboard .filters.global-filters{grid-template-columns:minmax(0,1fr);gap:10px}
+    .global-filter-footer .dashboard-clear-filter{width:100%;justify-content:center}
+}
 @media(prefers-reduced-motion:reduce){.download-spinner{animation:none}[data-sonner-toast],[data-sonner-toast] *{animation:none!important;transition:none!important}}

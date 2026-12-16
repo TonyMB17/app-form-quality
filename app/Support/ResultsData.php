@@ -11,11 +11,20 @@ class ResultsData
     {
         abort_unless($r->user()->role === 'administrador', 403);
         $ids = AmbitoEncuestas::ids($r->user());
+        $periods = DB::table('periodos')->orderByDesc('abre_at')->orderByDesc('id')->get();
+        $now = now('America/Lima')->format('Y-m-d H:i:s');
+        $started = $periods->filter(fn ($period) => $period->estado !== 'borrador'
+            && ($period->abre_at ?? $period->inicio.' 00:00:00') <= $now);
+        $official = $started->firstWhere('oficial', true);
         $catalogo = DB::table('establecimientos')->whereIn('id', $ids)->orderBy('nombre')->get(['id', 'nombre', 'codigo_renipress', 'microred']);
         $filters = $r->validate([
+            'periodo' => ['nullable', Rule::in(['todos', ...$periods->pluck('id')->all()])],
             'microred' => ['nullable', Rule::in($catalogo->pluck('microred')->unique()->all())],
             'eess' => ['nullable', 'integer', Rule::in($ids)],
         ]);
+        // An explicit "todos" must survive filtering, pagination and Excel downloads.
+        $filters['periodo'] = (string) ($filters['periodo'] ?? $official?->id ?? 'todos');
+        $selected = $filters['periodo'] === 'todos' ? null : $periods->firstWhere('id', (int) $filters['periodo']);
         $eessFiltrados = $catalogo->filter(fn ($eess) =>
             (empty($filters['microred']) || $eess->microred === $filters['microred'])
             && (empty($filters['eess']) || $eess->id == $filters['eess'])
@@ -27,6 +36,7 @@ class ResultsData
             'digitador' => ['nullable', 'integer', Rule::in($digitadores->pluck('id')->all())],
         ]));
         $q = DB::table('encuestas as e')->join('establecimientos as s', 's.id', '=', 'e.establecimiento_id')->whereIn('s.id', $ids);
+        if ($selected) $q->where('e.periodo_id', $selected->id);
         if (!empty($filters['microred'])) $q->where('s.microred', $filters['microred']);
         if (!empty($filters['eess'])) $q->where('s.id', $filters['eess']);
         if (!empty($filters['digitador'])) $q->where('e.user_id', $filters['digitador']);
@@ -87,8 +97,7 @@ class ResultsData
             $demographics[$field] = collect($buckets)->map(fn ($n, $label) => ['nombre' => $label, 'total' => $n])->values();
         }
         $byUser = (clone $q)->select('e.user_id')->selectRaw('COUNT(*) as total')->groupBy('e.user_id')->pluck('total', 'user_id');
-        $periodosMeta = DB::table('periodos')->orderByDesc('abre_at')->orderByDesc('id')->get();
-        $periodoMeta = $periodosMeta->first(fn ($periodo) => SurveyAccess::open($periodo)) ?? $periodosMeta->first();
+        $periodoMeta = $selected ?? $started->first(fn ($periodo) => SurveyAccess::open($periodo)) ?? $started->first();
         $avanceMeta = DB::table('encuestas')->whereIn('establecimiento_id', $comparison->pluck('id'))
             ->where('periodo_id', $periodoMeta->id ?? 0)
             ->select('user_id')->selectRaw('COUNT(*) as total')->groupBy('user_id')->pluck('total', 'user_id');
@@ -102,6 +111,10 @@ class ResultsData
             'datos_generales' => ['distribuciones' => $demographics, 'cuentas' => $accounts, 'microredes' => (clone $q)->select('s.microred as nombre')->selectRaw('COUNT(*) as total')->groupBy('s.microred')->get(),
                 'periodo_meta' => $periodoMeta ? ['id' => $periodoMeta->id, 'nombre' => $periodoMeta->nombre] : null],
             'filtros' => $filters,
+            'periodos' => $periods->map(fn ($period) => [
+                'id' => $period->id, 'nombre' => $period->nombre, 'oficial' => (bool) $period->oficial,
+            ]),
+            'periodo_seleccionado' => $selected?->nombre,
             'digitadores' => $digitadores->map(fn ($u) => ['id' => $u->id, 'nombre' => $u->name, 'establecimiento' => $u->establecimiento]),
             'comparacion' => $comparison, 'catalogo' => $catalogo, 'items' => $items, 'dimensiones' => $dimensions,
             'resumen' => ['encuestas' => $total, 'establecimientos' => $eessTotal] + ResultMetrics::aggregate($items, $total),

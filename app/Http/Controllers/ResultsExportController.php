@@ -13,7 +13,10 @@ class ResultsExportController extends Controller
     public function __invoke(Request $request, ResultsData $results, ResultsWorkbook $export)
     {
         abort_unless($request->user()->role === 'administrador', 403);
-        $validated = $request->validate(['seccion'=>['required',Rule::in(['completo','general','microredes','establecimientos','usuarios'])]]);
+        $validated = $request->validate(['seccion'=>['required',Rule::in([
+            'completo', 'general', 'microredes', 'establecimientos', 'usuarios',
+            'variables', 'matriz', 'buen_trato', 'metas',
+        ])]]);
         $data = DB::transaction(fn()=> $results->build($request, true));
         $book = $export->build($data, $validated['seccion']);
         $path = tempnam(sys_get_temp_dir(), 'results-');

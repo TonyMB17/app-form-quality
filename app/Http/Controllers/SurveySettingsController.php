@@ -14,6 +14,7 @@ class SurveySettingsController extends Controller {
         $this->authorizeGlobal($r);
         $periodos = DB::table('periodos')->orderByDesc('abre_at')->get()
             ->map(function ($periodo) {
+                $periodo->oficial = (bool) $periodo->oficial;
                 $periodo->encuestas = DB::table('encuestas')->where('periodo_id', $periodo->id)->count();
                 $periodo->abierto = SurveyAccess::open($periodo);
                 $now = now('America/Lima')->format('Y-m-d H:i:s');
@@ -29,6 +30,7 @@ class SurveySettingsController extends Controller {
         $data = $r->validate([
             'id'=>['nullable','integer','exists:periodos,id'], 'nombre'=>['required','string','max:150'],
             'estado'=>['required','in:borrador,publicado,cerrado'],
+            'oficial' => ['sometimes', 'boolean'],
             'abre_at'=>['required','date_format:Y-m-d\TH:i'], 'cierra_at'=>['required','date_format:Y-m-d\TH:i','after:abre_at'],
         ]);
         DB::transaction(function () use ($data) {
@@ -39,6 +41,7 @@ class SurveySettingsController extends Controller {
             $end = str_replace('T',' ',$data['cierra_at']).':00';
             if ($data['estado'] === 'publicado' && DB::table('periodos')->where('estado','publicado')->when($id,fn($q)=>$q->where('id','!=',$id))->where('abre_at','<',$end)->where('cierra_at','>',$start)->exists()) throw \Illuminate\Validation\ValidationException::withMessages(['abre_at'=>'El horario coincide con otro periodo publicado. Cierra o ajusta ese periodo primero.']);
             $values = ['nombre'=>$data['nombre'],'estado'=>$data['estado'],'habilitado'=>$data['estado']==='publicado','abre_at'=>$start,'cierra_at'=>$end,'inicio'=>substr($start,0,10),'fin'=>substr($end,0,10)];
+            if (isset($data['oficial'])) $values['oficial'] = $data['oficial'];
             if ($id) DB::table('periodos')->where('id',$id)->update($values); else DB::table('periodos')->insert($values);
         });
         return back()->with('success', 'Periodo guardado.');

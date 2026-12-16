@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { AdminPageHeader, AdminSectionHeading, AppHeader } from '../components/Interface';
 
 type Period = {
+    oficial: boolean;
     id: number;
     nombre: string;
     estado: 'borrador' | 'publicado' | 'cerrado';
@@ -32,7 +33,7 @@ export default function SurveySettings({ periodos }: { periodos: Period[] }) {
     const [stateErrors, setStateErrors] = useState<Record<string, string>>({});
     const [deleteError, setDeleteError] = useState('');
     const [selected, setSelected] = useState<Period | null>(null);
-    const form = useForm({ id: null as number | null, nombre: '', estado: 'borrador', abre_at: '', cierra_at: '' });
+    const form = useForm({ id: null as number | null, nombre: '', estado: 'borrador', oficial: false, abre_at: '', cierra_at: '' });
     const abiertos = periodos.filter(periodo => periodo.abierto).length;
     const borradores = periodos.filter(periodo => periodo.estado === 'borrador').length;
 
@@ -41,8 +42,8 @@ export default function SurveySettings({ periodos }: { periodos: Period[] }) {
         setSaved(false);
         setSelected(null);
         form.setData(periodo
-            ? { id: periodo.id, nombre: periodo.nombre, estado: periodo.estado, abre_at: fechaLocal(periodo.abre_at), cierra_at: fechaLocal(periodo.cierra_at) }
-            : { id: null, nombre: '', estado: 'borrador', abre_at: '', cierra_at: '' });
+            ? { id: periodo.id, nombre: periodo.nombre, estado: periodo.estado, oficial: periodo.oficial, abre_at: fechaLocal(periodo.abre_at), cierra_at: fechaLocal(periodo.cierra_at) }
+            : { id: null, nombre: '', estado: 'borrador', oficial: false, abre_at: '', cierra_at: '' });
         document.getElementById('period-name')?.focus();
     }
 
@@ -100,6 +101,7 @@ export default function SurveySettings({ periodos }: { periodos: Period[] }) {
                         : <div className="publication-periods">{periodos.map(periodo => <article className="publication-period" key={periodo.id}>
                             <div className="publication-period-top"><span className={`publication-status ${claseEstado(periodo)}`}><span />{nombreEstado(periodo)}</span><span className="publication-survey-count">{periodo.encuestas} encuestas</span></div>
                             <h3>{periodo.nombre}</h3>
+                            {periodo.oficial && <small className="official-label">Periodo oficial</small>}
                             <p className="publication-date"><CalendarDays size={15} aria-hidden="true" />{mostrarFecha(periodo.abre_at)} <span aria-hidden="true">→</span> {mostrarFecha(periodo.cierra_at)}</p>
                             <div className="publication-period-actions">
                                 <button type="button" className="quiet-button" onClick={() => setSelected(periodo)}><Eye size={16} aria-hidden="true" />Ver</button>
@@ -132,6 +134,10 @@ export default function SurveySettings({ periodos }: { periodos: Period[] }) {
                         <div><label htmlFor="period-start">Fecha y hora de apertura · Lima</label><input id="period-start" type="datetime-local" required value={form.data.abre_at} onChange={event => form.setData('abre_at', event.target.value)} /></div>
                         <div><label htmlFor="period-end">Fecha y hora de cierre · Lima</label><input id="period-end" type="datetime-local" required value={form.data.cierra_at} onChange={event => form.setData('cierra_at', event.target.value)} /></div>
                     </div>
+                    <label className="official-toggle">
+                        <input type="checkbox" checked={form.data.oficial} onChange={e => form.setData('oficial', e.target.checked)} />
+                        <span>Periodo oficial<small>Resultados abre el último periodo oficial iniciado. Deja la casilla sin marcar para capacitaciones.</small></span>
+                    </label>
                     <button className="quiet-button publication-duration" type="button" disabled={!form.data.abre_at} onClick={() => {
                         const start = new Date(`${form.data.abre_at}:00-05:00`);
                         start.setUTCDate(start.getUTCDate() + 14);

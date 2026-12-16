@@ -56,7 +56,7 @@ class ResultsWorkbook
         $filter = $data['filtros'];
         $summary = [
             ['Generado (America/Lima)', $data['actualizado']],
-            ['Alcance temporal', 'Todos los periodos'],
+            ['Alcance temporal', $data['periodo_seleccionado'] ?? 'Todos los periodos'],
             ['Periodos con encuestas', implode('; ', $data['periodos_incluidos']) ?: 'Sin encuestas'],
             ['Microred', $filter['microred'] ?? 'Todas las autorizadas'],
             ['Establecimiento', !empty($filter['eess']) ? $data['catalogo']->firstWhere('id', $filter['eess'])->nombre : 'Todos los autorizados'],
@@ -72,7 +72,7 @@ class ResultsWorkbook
         $summary[] = ['Semáforo de insatisfacción', '<40% Aceptable; 40–60% En proceso; >60% Por mejorar. Sin válidos: porcentaje vacío.'];
         $summary[] = ['Exclusiones', 'No aplica, Sin respuesta y vacíos se excluyen. Sus contadores pueden solaparse en datos históricos.'];
         $summary[] = ['Totales territoriales', 'La cantidad de encuestas se repite por dimensión/pregunta: no sumar esa columna entre filas de una misma entidad.'];
-        $summary[] = ['Metas', 'Meta vigente del establecimiento actual. Periodo abierto o, si no existe, el más reciente. Las cuentas inactivas se conservan.'];
+        $summary[] = ['Metas', 'Meta vigente del establecimiento actual. Al consultar todos los periodos se mide el avance del abierto o del último iniciado fuera de borrador.'];
         $this->sheet($book, 'Resumen', ['Concepto','Valor'], $summary);
         foreach ($summary as $index => $row) {
             if (in_array($row[0], ['Satisfacción', 'Insatisfacción'], true)) {
@@ -112,13 +112,30 @@ class ResultsWorkbook
             $this->sheet($book, $mode === 'microredes' ? 'Microredes' : 'Establecimientos', [...$headers,'Dimensión',...self::METRICS], $dims);
             $this->sheet($book, $mode === 'microredes' ? 'Microredes por pregunta' : 'EESS por pregunta', [...$headers,'Código','Dimensión','Texto expectativa','Texto percepción',...self::METRICS], $items);
         }
-        if (in_array($section,['completo','usuarios'])) {
+        foreach (['matriz', 'buen_trato'] as $groupSection) {
+            if ($section !== 'completo' && $section !== $groupSection) continue;
+            $goodCare = $groupSection === 'buen_trato';
+            $groups = $goodCare ? [['nombre' => 'Buen trato'] + $data['buen_trato']] : $data['dimensiones'];
+            $rows = [];
+            foreach ($groups as $group) {
+                $rows[] = ['Total', $group['nombre'], null, ...self::metrics($group)];
+                foreach ($group['preguntas'] as $number) {
+                    $q = $questions[$number];
+                    $rows[] = [sprintf('P%02d', $number), $q['dimension'], $q['percepcion'], ...self::metrics($q)];
+                }
+            }
+            $this->sheet($book, $goodCare ? 'Buen trato' : 'Matriz de mejora',
+                ['Código', 'Dimensión o grupo', 'Texto de la pregunta', ...self::METRICS], $rows);
+        }
+        if (in_array($section,['completo','usuarios','metas'])) {
             $rows = [];
             foreach ($profile['cuentas'] as $u) {
                 $hasPeriod = $profile['periodo_meta'] !== null;
                 $rows[] = [$u['id'],$u['nombre'],$u['establecimiento'],$u['microred'],$u['encuestas'],$profile['periodo_meta']['nombre'] ?? 'Sin periodo',$hasPeriod ? $u['realizadas'] : null,$u['meta'],$hasPeriod && $u['meta'] ? $u['realizadas']/$u['meta'] : null,$hasPeriod ? max(0,$u['meta']-$u['realizadas']) : null,!$hasPeriod ? 'Sin periodo' : ($u['realizadas'] >= $u['meta'] ? 'Meta alcanzada' : ($u['realizadas'] ? 'En curso' : 'Sin avance'))];
             }
             $this->sheet($book,'Digitadores',['ID','Nombre','Establecimiento actual','Microred actual','Encuestas en filtros','Periodo de metas','Realizadas en periodo','Meta vigente','Avance','Pendientes','Estado'],$rows);
+        }
+        if (in_array($section,['completo','usuarios','variables'])) {
             $rows = [];
             $labels = ['condicion'=>'Condición','sexo'=>'Sexo','estudios'=>'Nivel de estudios','seguro'=>'Tipo de seguro',
                 'paciente'=>'Tipo de paciente','personal'=>'Personal que realizó la atención'];

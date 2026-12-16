@@ -172,6 +172,8 @@ class EncuestasTest extends TestCase
         $data = ['nombre'=>'Campaña noviembre','estado'=>'publicado','abre_at'=>'2027-01-02T08:00','cierra_at'=>'2027-01-16T08:00'];
         $this->put('/administracion/encuesta',$data)->assertSessionHasNoErrors();
         $id = DB::table('periodos')->where('nombre',$data['nombre'])->value('id');
+        $this->assertDatabaseHas('periodos', ['id' => $id, 'oficial' => false]);
+        $this->put('/administracion/encuesta', $data + ['id' => $id, 'oficial' => true])->assertSessionHasNoErrors();
         $this->assertDatabaseHas('periodos',['id'=>$id,'estado'=>'publicado','cierra_at'=>'2027-01-16 08:00:00']);
         $this->get('/administracion/encuesta')->assertInertia(fn (AssertableInertia $p) => $p->where('periodos.0.estado_visual','Programado'));
         $this->travelTo(\Carbon\Carbon::parse('2027-01-02 08:00:00','America/Lima'));
@@ -181,6 +183,11 @@ class EncuestasTest extends TestCase
         $this->put('/administracion/encuesta',array_replace($data,['nombre'=>'Solapado']))->assertSessionHasErrors('abre_at');
         $this->put('/administracion/encuesta',array_replace($data,['id'=>$id,'estado'=>'cerrado']))->assertSessionHasNoErrors();
         $this->assertDatabaseHas('periodos',['id'=>$id,'estado'=>'cerrado']);
+        $this->assertDatabaseHas('periodos', ['id' => $id, 'oficial' => true]);
+        $this->put('/administracion/encuesta', $data + ['id' => $id])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('periodos', ['id' => $id, 'estado' => 'publicado', 'oficial' => true]);
+        $this->put('/administracion/encuesta', array_replace($data, ['id' => $id, 'estado' => 'cerrado', 'oficial' => false]))->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('periodos', ['id' => $id, 'oficial' => false]);
         $digitador = User::where('role', 'digitador')->sole();
         $eess = $digitador->establecimiento_id;
         DB::table('encuestas')->insert(['establecimiento_id'=>$eess,'periodo_id'=>$id,'user_id'=>$digitador->id,'numero'=>1,'fecha'=>'2027-01-03']);

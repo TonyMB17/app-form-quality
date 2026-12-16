@@ -1,11 +1,10 @@
 # Exportación de resultados a Excel
 
-Fecha: 2026-12-03. Etapa 1: revisión del código y definición del contenido.
-Implementación local completada: servicio compartido ResultsData, generador ResultsWorkbook y ruta autenticada /tablero/excel. Botón exclusivo de administradores con reporte completo o sección actual. Pendiente despliegue y comprobación visual en producción.
+El servicio ResultsData comparte filtros y cálculos entre el tablero y la ruta autenticada `/tablero/excel`. ResultsWorkbook prepara la descarga completa o por sección para administradores.
 
 ## Fuentes revisadas
 
-- `app/Http/Controllers/TableroController.php`: consultas, filtros, permisos, agregados y selección del periodo de metas.
+- `app/Support/ResultsData.php`: consultas, filtros, permisos, agregados y selección del periodo de metas.
 - `app/Support/AmbitoEncuestas.php`: establecimientos autorizados.
 - `app/Support/EncuestaItems.php`: catálogo de preguntas y dimensiones.
 - `resources/js/components/ResultsOverview.tsx`: porcentajes y semáforo.
@@ -18,9 +17,9 @@ El documento histórico `REFERENCIA_EXCEL.md` contiene reglas provisionales anti
 ## Ámbito y hallazgos
 
 1. El tablero es exclusivo de administradores con establecimientos explícitamente autorizados. La descarga aplicará la misma autorización en el servidor.
-2. Los filtros actuales son microred, establecimiento y digitador. Las opciones de digitador dependen de su establecimiento actual. No hay filtro de periodo en el tablero actual.
-3. Los resultados incluyen todos los periodos: cerrar un periodo no excluye sus encuestas. El reporte indicará «Todos los periodos» y enumerará los periodos efectivamente incluidos. No debe llamarse «oficial» automáticamente.
-4. Las metas usan el primer periodo abierto o, si no existe, el más reciente por apertura e ID, incluso si es borrador o cerrado. Se conservará esta regla para coincidir con pantalla, identificando el periodo de metas por separado. Incorporar selección de periodo o exclusión de campañas es un cambio posterior.
+2. Periodo, microred, establecimiento y digitador se aplican a las cinco pestañas y a Excel. Los digitadores dependen de su establecimiento actual.
+3. Sin parámetro de periodo se abre el último oficial iniciado que no sea borrador, aunque haya finalizado. Si no hay ninguno, se muestran todos. «Limpiar filtros» envía `periodo=todos` e incluye las capacitaciones. El administrador global marca los periodos oficiales en Publicación. La migración solo marca la campaña de noviembre de 2026 si coinciden su nombre y horarios confirmados.
+4. Las metas usan la campaña seleccionada. Con todos los periodos se toma la abierta o la última iniciada fuera de borrador. El archivo indica cuál se usó.
 5. El establecimiento de una encuesta es el registrado en ella; el establecimiento y la meta del digitador son los actuales de su cuenta. Un traslado puede explicar diferencias. No existe una meta histórica por periodo.
 6. No se filtran las cuentas inactivas en la lista actual de digitadores. Se conservarán en la exportación.
 7. Las comparaciones conservan establecimientos sin encuestas dentro del ámbito territorial, incluso con filtro de digitador. Se exportarán con conteos cero y estado sin datos.
@@ -46,7 +45,7 @@ La etapa 1 del rediseño usa los subtotales de «Reportes (Tabla)» (filas 454�
 
 «RESULT.BUEN TRATO» (filas 7–13) corresponde a P01, P03, P09, P10, P17 y P22. La fila 12 rotula P21, pero su texto trata sobre equipos y materiales. Se acordó usar P22 del instrumento vigente. P21 sigue contando en Aspectos tangibles y en el total general. Se recalculan los porcentajes con los conteos de cada pregunta y del grupo, ya que G13 e I13 de la plantilla apuntan a una sola fila de la matriz.
 
-El indicador transversal usa hasta seis pares por encuesta. Sus pares ya forman parte del resultado general y se cuentan una sola vez en él. El servidor entrega los códigos en `buen_trato.preguntas` para consultar los textos y resultados en `items` por número. La pestaña y la hoja específica de Buen trato corresponden a etapas posteriores.
+El indicador transversal usa hasta seis pares por encuesta. Sus pares ya forman parte del resultado general y se cuentan una sola vez en él. El servidor entrega los códigos en `buen_trato.preguntas` para consultar los textos y resultados en `items` por número. La pestaña y la hoja de Buen trato usan estos mismos códigos.
 
 El perfil incluye también tipo de paciente y personal que realizó la atención. Se respetan los códigos vigentes de seguro (1 SIS, 2 Ninguno, 3 Otro). La categoría SOAT de la plantilla no se puede inferir de los datos existentes.
 
@@ -70,19 +69,23 @@ Las encuestas de una entidad se repiten en sus filas de dimensiones/preguntas co
 
 ## Descarga por sección
 
-Siempre incluir Resumen para preservar el contexto del archivo:
+Cada descarga contiene la hoja Resumen con los filtros y el periodo de metas.
 
-- General: Resumen, Dimensiones, Preguntas.
-- Microredes: Resumen, Microredes, Microredes por pregunta.
-- Establecimientos: Resumen, Establecimientos, EESS por pregunta.
-- Datos generales: Resumen, Digitadores, Perfil de encuestados.
-- Reporte completo: las nueve hojas anteriores.
+| Pestaña | Hojas adicionales |
+| --- | --- |
+| Reportes | Dimensiones y Preguntas |
+| Variables de control | Perfil de encuestados |
+| Matriz de mejora | Matriz de mejora con cinco subtotales y 22 preguntas |
+| Buen trato | Buen trato con el total y sus seis preguntas |
+| Avance de metas | Digitadores |
+
+La comparación territorial desplegada en Reportes habilita su propia opción en el menú Excel. El reporte completo contiene once hojas, incluidas las cuatro territoriales. Los subtotales de grupo de Matriz y Buen trato se identifican como «Total» y no se deben sumar con sus preguntas.
 
 Exportar todas las filas autorizadas, no solo las tarjetas visibles o la página de 15 encuestas. El cambio visual Dimensiones/Preguntas no es un filtro de datos: la descarga territorial incluirá ambas hojas.
 
-## Implementación siguiente
+## Implementación
 
-Extraer las consultas y reglas a un servicio compartido por tablero y exportador, conservando el contrato de Inertia. Centralizar los agregados territoriales y la clasificación para evitar implementar una segunda versión en el exportador. Separar datos estadísticos de la lista paginada de encuestas.
+La lista paginada se omite al generar el archivo.
 
 Obtener todos los datos de cada archivo con una lectura consistente. Calcular al solicitar la descarga: si entran encuestas después de la última actualización visible, el archivo puede ser más reciente; registrar su fecha de corte.
 
@@ -98,5 +101,3 @@ Almacenar porcentajes como proporciones numéricas con formato de Excel. Conserv
 - Todos los periodos frente al periodo de metas; cuentas trasladadas/inactivas, cero encuestas y metas superadas.
 - Catálogo completo de 22 preguntas, textos oficiales y dimensiones sin alteraciones.
 - Descarga completa y por sección sin truncamiento por paginación.
-
-Validación local: suite de 44 pruebas (844 aserciones) y compilación TypeScript/Vite correctas. Las pruebas abren el XLSX generado y comprueban hojas, cifras, celdas numéricas, códigos como texto, ausencia de fórmulas inyectadas, datos vacíos, límites del semáforo y autorización del servidor. Los datos actuales de producción no se modificaron.

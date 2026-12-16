@@ -2,8 +2,10 @@ import { Download, ChevronDown, LoaderCircle } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
-type Filters = { microred?: string; eess?: string | number; digitador?: string | number };
-export default function ResultsDownload({ filters, section, disabled }: { filters: Filters; section: string; disabled: boolean }) {
+type Filters = { periodo?: string; microred?: string; eess?: string | number; digitador?: string | number };
+export default function ResultsDownload({ filters, section, disabled, territory }: {
+    filters: Filters; section: string; disabled: boolean; territory?: 'microredes' | 'establecimientos';
+}) {
     const [busy, setBusy] = useState(false);
     const [open, setOpen] = useState(false);
     const locked = useRef(false);
@@ -85,6 +87,7 @@ export default function ResultsDownload({ filters, section, disabled }: { filter
                 }}>
                 <button type="button" role="menuitem" onClick={() => download('completo')}>Reporte completo</button>
                 <button type="button" role="menuitem" onClick={() => download(section)}>Sección actual</button>
+                {territory && <button type="button" role="menuitem" onClick={() => download(territory)}>Comparación de {territory}</button>}
                 <small>Se aplicarán los filtros seleccionados.</small>
             </div>}
         </div>

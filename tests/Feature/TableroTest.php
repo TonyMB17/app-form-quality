@@ -143,6 +143,66 @@ class TableroTest extends TestCase
             ->where('buen_trato.insatisfaccion', null)->where('buen_trato.excluidos', 12));
     }
 
+    public function test_official_period_default_and_explicit_scope_match_across_tabs_and_excel(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-16 11:00', 'America/Lima'));
+        $user = User::sole();
+        $own = $user->establecimiento_id;
+        $this->survey($own, 1);
+        $this->survey($own, 2);
+        $official = DB::table('periodos')->insertGetId([
+            'nombre' => 'Oficial anterior', 'estado' => 'cerrado', 'oficial' => true,
+            'inicio' => '2025-01-01', 'fin' => '2025-01-31', 'abre_at' => '2025-01-01 00:00:00',
+        ]);
+        foreach (['borrador' => '2026-11-01', 'publicado' => '2027-02-01'] as $state => $date) {
+            DB::table('periodos')->insert(['nombre' => $state, 'estado' => $state, 'oficial' => true,
+                'inicio' => $date, 'fin' => $date, 'abre_at' => $date.' 00:00:00']);
+        }
+        $id = $this->survey($own, 3);
+        DB::table('encuestas')->where('id', $id)->update(['periodo_id' => $official]);
+        $this->artisan('piloto:administrador', ['--eess' => [DB::table('establecimientos')->where('id', $own)->value('codigo_renipress')]])->assertSuccessful();
+        $this->actingAs(User::where('role', 'administrador')->sole());
+        $this->get('/tablero')->assertInertia(fn (AssertableInertia $p) => $p
+            ->where('filtros.periodo', (string) $official)->where('resumen.encuestas', 1)
+            ->where('buen_trato.validos', 2)->where('comparacion.0.encuestas', 1)
+            ->where('datos_generales.periodo_meta.id', $official)->where('datos_generales.cuentas.0.realizadas', 1)
+            ->where('datos_generales.microredes.0.total', 1)->where('encuestas.total', 1));
+        $query = http_build_query(['periodo' => $this->periodo, 'eess' => $own, 'digitador' => $user->id,
+            'microred' => DB::table('establecimientos')->where('id', $own)->value('microred')]);
+        $this->get('/tablero?'.$query)->assertInertia(fn (AssertableInertia $p) => $p
+            ->where('resumen.encuestas', 2)->where('datos_generales.cuentas.0.realizadas', 2)
+            ->where('items.0.validos', 2)->where('dimensiones.0.validos', 6)->where('buen_trato.validos', 4));
+        $this->get('/tablero?periodo=todos')->assertInertia(fn (AssertableInertia $p) => $p
+            ->where('resumen.encuestas', 3)->where('filtros.periodo', 'todos')
+            ->where('datos_generales.periodo_meta.id', $this->periodo)->where('datos_generales.cuentas.0.realizadas', 2));
+        $this->getJson('/tablero?periodo=99999')->assertUnprocessable();
+        $this->getJson('/tablero/excel?seccion=general&periodo=99999')->assertUnprocessable();
+        $response = $this->get('/tablero/excel?seccion=general&'.$query)->assertOk();
+        $path = $response->baseResponse->getFile()->getPathname();
+        try {
+            $book = \PhpOffice\PhpSpreadsheet\IOFactory::load($path);
+            $rows = $book->getSheetByName('Resumen')->toArray();
+            $values = array_column($rows, 1, 0);
+            $this->assertSame('Piloto técnico 2026', $values['Alcance temporal']);
+            $this->assertEquals(2, $values['Encuestas']);
+            $book->disconnectWorksheets();
+        } finally {
+            unlink($path);
+        }
+        foreach (['variables' => 'Perfil de encuestados', 'metas' => 'Digitadores',
+                  'matriz' => 'Matriz de mejora', 'buen_trato' => 'Buen trato'] as $section => $sheet) {
+            $response = $this->get('/tablero/excel?seccion='.$section.'&'.$query)->assertOk();
+            $path = $response->baseResponse->getFile()->getPathname();
+            try {
+                $book = \PhpOffice\PhpSpreadsheet\IOFactory::load($path);
+                $this->assertSame(['Resumen', $sheet], $book->getSheetNames());
+                $book->disconnectWorksheets();
+            } finally {
+                unlink($path);
+            }
+        }
+    }
+
     public function test_excel_is_admin_only_and_contains_authorized_numeric_results(): void
     {
         $user = User::sole();
@@ -163,7 +223,9 @@ class TableroTest extends TestCase
         $path = $response->baseResponse->getFile()->getPathname();
         try {
             $book = \PhpOffice\PhpSpreadsheet\IOFactory::load($path);
-            $this->assertCount(9, $book->getAllSheets());
+            $this->assertCount(11, $book->getAllSheets());
+            $this->assertSame('P22', $book->getSheetByName('Buen trato')->getCell('A8')->getValue());
+            $this->assertSame(28, $book->getSheetByName('Matriz de mejora')->getHighestDataRow());
             $q = $book->getSheetByName('Preguntas');
             $this->assertEquals(1, $q->getCell('E2')->getValue());
             $this->assertEquals(1, $q->getCell('H2')->getValue());
