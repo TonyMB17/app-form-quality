@@ -9,6 +9,8 @@ const nombres: Record<string, string> = {
     sexo: 'Sexo',
     estudios: 'Nivel de estudios',
     seguro: 'Tipo de seguro',
+    paciente: 'Tipo de paciente',
+    personal: 'Personal que realizó la atención',
 };
 
 const colores = ['#7650a9', '#9270bd', '#b08bd0', '#547f71', '#c18a42'];

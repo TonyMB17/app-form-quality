@@ -7,7 +7,13 @@ import ResultsOverview, { StatusBadge } from '../components/ResultsOverview';
 import { AdminPageHeader, AppHeader, Pagination } from '../components/Interface';
 import { Head, Link, router } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
-type Totales = { validos: number; satisfechos: number };
+type Totales = {
+    validos: number; satisfechos: number; insatisfechos: number;
+    satisfaccion: number | null; insatisfaccion: number | null;
+    estado: 'Sin datos válidos' | 'Por mejorar' | 'En proceso' | 'Aceptable';
+};
+type Grupo = Totales & { preguntas: number[]; excluidos: number };
+const resultados = ['resumen', 'dimensiones', 'items', 'buen_trato', 'encuestas', 'actualizado', 'comparacion', 'datos_generales'];
 type Filtros = { microred?: string; eess?: string | number; digitador?: string | number };
 type Props = {
     datos_generales: RespondentData;
@@ -16,12 +22,13 @@ type Props = {
     catalogo: { id: number; nombre: string; codigo_renipress: string; microred: string }[];
     digitadores: { id: number; nombre: string; establecimiento: string }[];
     resumen: Totales & { encuestas: number; establecimientos: number; excluidos: number };
-    dimensiones: (Totales & { nombre: string })[];
+    dimensiones: (Grupo & { nombre: string })[];
+    buen_trato: Grupo;
     items: (Totales & { numero: number; dimension: string; expectativa: string | null; percepcion: string | null; sin_respuesta: number; no_aplica: number; incompletos: number })[];
     encuestas: { data: { id: number; numero: number; fecha: string; establecimiento: string }[]; total: number; current_page: number; last_page: number; next_page_url: string | null; prev_page_url: string | null };
     actualizado: string; es_digitador: boolean;
 };
-function porcentaje(t: Totales) { return t.validos ? `${(100 * t.satisfechos / t.validos).toFixed(1)} %` : 'Sin pares válidos'; }
+function porcentaje(t: Totales) { return t.satisfaccion === null ? 'Sin pares válidos' : `${(100 * t.satisfaccion).toFixed(1)} %`; }
 export default function Tablero(p: Props) {
     const [tab, setTab] = useState<'general' | 'microredes' | 'establecimientos' | 'usuarios'>('general');
     const tabs = ['general', 'microredes', 'establecimientos', 'usuarios'] as const;
@@ -34,7 +41,7 @@ export default function Tablero(p: Props) {
         return () => { start(); finish(); };
     }, []);
     function actualizar() {
-        router.reload({ only: ['resumen','dimensiones','items','encuestas','actualizado','comparacion','datos_generales'], onSuccess: () => setFallo(false), onError: () => setFallo(true) });
+        router.reload({ only: resultados, onSuccess: () => setFallo(false), onError: () => setFallo(true) });
     }
     useEffect(() => {
         if (!automatico || cargando) return;
@@ -47,7 +54,7 @@ export default function Tablero(p: Props) {
         if (key === 'microred' || key === 'eess') next.digitador = '';
         router.get('/tablero', Object.fromEntries(Object.entries(next).filter(([, v]) => v !== '' && v != null)), {
             preserveState: true, preserveScroll: true, replace: true,
-            only: ['filtros', 'digitadores', 'resumen', 'dimensiones', 'items', 'encuestas', 'actualizado', 'comparacion', 'datos_generales'],
+            only: ['filtros', 'digitadores', ...resultados],
             onSuccess: () => setFallo(false), onError: () => setFallo(true),
         });
     }

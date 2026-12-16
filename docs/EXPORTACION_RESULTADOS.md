@@ -40,6 +40,16 @@ El documento histórico `REFERENCIA_EXCEL.md` contiene reglas provisionales anti
 - Perfil: cantidad de encuestas de la categoría / total de encuestas filtradas; no personas únicas. Valores desconocidos se agrupan como «Sin dato».
 - Avance: realizadas del periodo de metas / meta vigente del establecimiento del digitador. Puede superar 100 %. Pendientes = máximo(meta − realizadas, 0). Sin periodo: «Sin periodo» y avance no aplicable. Mostrar el porcentaje con cero decimales, como el tablero.
 
+## Correspondencia con el aplicativo de consulta externa
+
+La etapa 1 del rediseño usa los subtotales de «Reportes (Tabla)» (filas 454–481) y la clasificación de «matriz de mejora». Las cinco dimensiones abarcan P01–P05, P06–P09, P10–P13, P14–P18 y P19–P22 respectivamente. El catálogo del formulario es la fuente de la numeración.
+
+«RESULT.BUEN TRATO» (filas 7–13) corresponde a P01, P03, P09, P10, P17 y P22. La fila 12 rotula P21, pero su texto trata sobre equipos y materiales. Se acordó usar P22 del instrumento vigente. P21 sigue contando en Aspectos tangibles y en el total general. Se recalculan los porcentajes con los conteos de cada pregunta y del grupo, ya que G13 e I13 de la plantilla apuntan a una sola fila de la matriz.
+
+El indicador transversal usa hasta seis pares por encuesta. Sus pares ya forman parte del resultado general y se cuentan una sola vez en él. El servidor entrega los códigos en `buen_trato.preguntas` para consultar los textos y resultados en `items` por número. La pestaña y la hoja específica de Buen trato corresponden a etapas posteriores.
+
+El perfil incluye también tipo de paciente y personal que realizó la atención. Se respetan los códigos vigentes de seguro (1 SIS, 2 Ninguno, 3 Otro). La categoría SOAT de la plantilla no se puede inferir de los datos existentes.
+
 ## Hojas y columnas
 
 Todas las hojas respetarán los mismos filtros. RENIPRESS y códigos de pregunta se escribirán como texto para conservar ceros iniciales. No se incluirán contraseñas, DNI, fotografías ni registros individuales de pacientes.
@@ -54,7 +64,7 @@ Todas las hojas respetarán los mismos filtros. RENIPRESS y códigos de pregunta
 | Establecimientos | Establecimiento y dimensión | RENIPRESS, establecimiento, microred, encuestas del establecimiento, dimensión, válidos, satisfechos, insatisfechos, satisfacción, insatisfacción, estado |
 | EESS por pregunta | Establecimiento y pregunta | RENIPRESS, establecimiento, microred, encuestas, código, dimensión, textos de expectativa/percepción, válidos, satisfechos, insatisfechos, satisfacción, insatisfacción, estado |
 | Digitadores | Cuenta digitadora | ID de cuenta, nombre, establecimiento actual, microred actual, encuestas en los filtros (todos los periodos), periodo de metas, realizadas en ese periodo, meta vigente, avance, pendientes, estado |
-| Perfil de encuestados | Variable y categoría | Variable (microred, condición, sexo, estudios, seguro), categoría, cantidad, total de encuestas filtradas, porcentaje |
+| Perfil de encuestados | Variable y categoría | Variable (microred, condición, sexo, estudios, seguro, tipo de paciente, personal), categoría, cantidad, total de encuestas filtradas, porcentaje |
 
 Las encuestas de una entidad se repiten en sus filas de dimensiones/preguntas como referencia: advertir que esa columna NO se suma entre filas. Para totales usar Resumen o una sola fila por entidad. No incluir subtotales mezclados con las filas de detalle.
 

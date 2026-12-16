@@ -84,6 +84,65 @@ class TableroTest extends TestCase
         $this->get('/tablero?digitador='.$outsideDigitador->id)->assertSessionHasErrors('digitador');
     }
 
+    public function test_instrument_matches_report_dimensions_and_buen_trato_subjects(): void
+    {
+        $items = collect(\App\Support\EncuestaItems::all())->keyBy('numero');
+        $this->assertSame([
+            'Fiabilidad' => range(1, 5),
+            'Capacidad de respuesta' => range(6, 9),
+            'Seguridad' => range(10, 13),
+            'Empatía' => range(14, 18),
+            'Aspectos tangibles' => range(19, 22),
+        ], $items->groupBy('dimension')->map(fn ($group) => $group->pluck('numero')->all())->all());
+
+        foreach ([1 => 'sin diferencia', 3 => 'horario publicado', 9 => 'resolvió inmediatamente',
+                  10 => 'privacidad', 17 => 'sobre su salud', 22 => 'equipos disponibles'] as $number => $subject) {
+            $this->assertStringContainsString($subject, $items[$number]['percepcion']);
+        }
+        $this->assertStringContainsString('baños limpios', $items[21]['percepcion']);
+    }
+
+    public function test_buen_trato_uses_equipment_and_weights_only_valid_pairs_in_scope(): void
+    {
+        $user = User::sole();
+        $own = $user->establecimiento_id;
+        $first = $this->survey($own, 1);
+        $second = $this->survey($own, 2);
+        $this->survey(DB::table('establecimientos')->where('id', '!=', $own)->value('id'), 1);
+        DB::table('encuestas')->where('id', $first)->update(['paciente' => 2, 'personal' => 5, 'seguro' => 2]);
+        // P01 is satisfied twice, P03 dissatisfied twice, P22 satisfied once (tie).
+        // P21 is dissatisfied and must count only in the general and dimension results.
+        foreach ([9 => ['No aplica', '7'], 10 => ['7', 'Sin respuesta'], 17 => ['7', null],
+                  21 => ['7', '1'], 22 => ['6', '6']] as $number => [$expectation, $perception]) {
+            DB::table('respuestas')->where('encuesta_id', $first)->where('item', $number)
+                ->update(['expectativa' => $expectation, 'percepcion' => $perception]);
+        }
+        DB::table('respuestas')->where('encuesta_id', $second)->where('item', 22)->delete();
+        $this->artisan('piloto:administrador', ['--eess' => [DB::table('establecimientos')->where('id', $own)->value('codigo_renipress')]])->assertSuccessful();
+        $this->actingAs(User::where('role', 'administrador')->sole());
+        $this->get('/tablero?digitador='.$user->id)->assertInertia(fn (AssertableInertia $p) => $p
+            ->where('buen_trato.preguntas', [1, 3, 9, 10, 17, 22])
+            ->where('buen_trato.validos', 5)->where('buen_trato.excluidos', 7)
+            ->where('buen_trato.satisfechos', 3)->where('buen_trato.insatisfechos', 2)
+            ->where('buen_trato.satisfaccion', 0.6)->where('buen_trato.insatisfaccion', 0.4)
+            ->where('buen_trato.estado', 'En proceso')
+            ->where('resumen.validos', 8)->where('resumen.satisfechos', 5)
+            ->where('dimensiones.4.preguntas', [19, 20, 21, 22])
+            ->where('dimensiones.4.satisfaccion', 0.5)
+            ->where('items.20.estado', 'Por mejorar')->where('items.21.estado', 'Aceptable')
+            ->where('items.8.no_aplica', 1)->where('items.9.sin_respuesta', 1)
+            ->where('items.16.estado', 'Sin datos válidos')->where('items.16.satisfaccion', null)
+            ->where('datos_generales.distribuciones.paciente', fn ($rows) => $rows->pluck('total', 'nombre')->get('Continuador') === 1)
+            ->where('datos_generales.distribuciones.personal', fn ($rows) => $rows->pluck('total', 'nombre')->get('Odontólogo') === 1)
+            ->where('datos_generales.distribuciones.seguro', fn ($rows) => $rows->pluck('total', 'nombre')->get('Ninguno') === 1));
+
+        DB::table('respuestas')->whereIn('encuesta_id', [$first, $second])->where('item', '!=', 21)->delete();
+        $this->get('/tablero')->assertInertia(fn (AssertableInertia $p) => $p
+            ->where('resumen.validos', 1)->where('buen_trato.validos', 0)
+            ->where('buen_trato.estado', 'Sin datos válidos')->where('buen_trato.satisfaccion', null)
+            ->where('buen_trato.insatisfaccion', null)->where('buen_trato.excluidos', 12));
+    }
+
     public function test_excel_is_admin_only_and_contains_authorized_numeric_results(): void
     {
         $user = User::sole();
@@ -141,7 +200,7 @@ class TableroTest extends TestCase
 
     public function test_export_semaphore_uses_unrounded_thresholds(): void
     {
-        foreach ([[10,6,'En proceso'],[10,4,'En proceso'],[10,3,'Por mejorar'],[10,7,'Aceptable'],[0,0,'Sin datos válidos']] as [$valid,$satisfied,$label]) {
+        foreach ([[10,6,'En proceso'],[10,4,'En proceso'],[10000,3999,'Por mejorar'],[10000,6001,'Aceptable'],[0,0,'Sin datos válidos']] as [$valid,$satisfied,$label]) {
             $this->assertSame($label, \App\Support\ResultsWorkbook::metrics(['validos'=>$valid,'satisfechos'=>$satisfied])[5]);
         }
     }

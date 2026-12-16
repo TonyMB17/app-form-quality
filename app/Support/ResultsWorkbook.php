@@ -12,11 +12,9 @@ class ResultsWorkbook
 
     public static function metrics(array $row): array
     {
-        $valid = (int) $row['validos'];
-        $satisfied = (int) $row['satisfechos'];
-        $rate = $valid ? ($valid - $satisfied) / $valid : null;
-        return [$valid, $satisfied, $valid - $satisfied, $valid ? $satisfied / $valid : null, $rate,
-            $rate === null ? 'Sin datos válidos' : ($rate > .6 ? 'Por mejorar' : ($rate >= .4 ? 'En proceso' : 'Aceptable'))];
+        $metrics = ResultMetrics::fromCounts((int) $row['validos'], (int) $row['satisfechos']);
+        return [$metrics['validos'], $metrics['satisfechos'], $metrics['insatisfechos'],
+            $metrics['satisfaccion'], $metrics['insatisfaccion'], $metrics['estado']];
     }
 
     private function sheet(Spreadsheet $book, string $name, array $headers, iterable $rows): void
@@ -122,7 +120,8 @@ class ResultsWorkbook
             }
             $this->sheet($book,'Digitadores',['ID','Nombre','Establecimiento actual','Microred actual','Encuestas en filtros','Periodo de metas','Realizadas en periodo','Meta vigente','Avance','Pendientes','Estado'],$rows);
             $rows = [];
-            $labels = ['condicion'=>'Condición','sexo'=>'Sexo','estudios'=>'Nivel de estudios','seguro'=>'Tipo de seguro'];
+            $labels = ['condicion'=>'Condición','sexo'=>'Sexo','estudios'=>'Nivel de estudios','seguro'=>'Tipo de seguro',
+                'paciente'=>'Tipo de paciente','personal'=>'Personal que realizó la atención'];
             foreach (['Microred'=>$profile['microredes'],...$profile['distribuciones']] as $variable=>$buckets) {
                 foreach ($buckets as $bucket) {
                     $bucket = (array)$bucket;

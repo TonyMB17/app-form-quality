@@ -1,13 +1,9 @@
 <?php
 namespace App\Support;
 
-use App\Support\AmbitoEncuestas;
-use App\Support\EncuestaItems;
-use App\Support\SurveyAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-use Inertia\Inertia;
 
 class ResultsData
 {
@@ -46,9 +42,16 @@ class ResultsData
             ->groupBy('r.item')->get()->keyBy('item');
         $items = array_map(function ($item) use ($counts) {
             $c = $counts->get($item['numero']);
-            return $item + ['validos' => (int) ($c->validos ?? 0), 'satisfechos' => (int) ($c->satisfechos ?? 0), 'sin_respuesta' => (int) ($c->sin_respuesta ?? 0), 'incompletos' => (int) ($c->incompletos ?? 0), 'no_aplica' => (int) ($c->no_aplica ?? 0)];
+            return $item + ResultMetrics::fromCounts((int) ($c->validos ?? 0), (int) ($c->satisfechos ?? 0)) + [
+                'sin_respuesta' => (int) ($c->sin_respuesta ?? 0),
+                'incompletos' => (int) ($c->incompletos ?? 0),
+                'no_aplica' => (int) ($c->no_aplica ?? 0),
+            ];
         }, EncuestaItems::all());
-        $dimensions = collect($items)->groupBy('dimension')->map(fn ($rows, $name) => ['nombre' => $name, 'validos' => $rows->sum('validos'), 'satisfechos' => $rows->sum('satisfechos')])->values();
+        $dimensions = collect($items)->groupBy('dimension')->map(fn ($rows, $name) => [
+            'nombre' => $name,
+            'preguntas' => $rows->pluck('numero')->all(),
+        ] + ResultMetrics::aggregate($rows->all(), $total))->values();
         // Aggregate only surveys in the same authorized, filtered query as the overview.
         $groupCounts = DB::table('respuestas as r')->join('encuestas as ge', 'ge.id', '=', 'r.encuesta_id')
             ->whereIn('ge.id', (clone $q)->select('e.id'))
@@ -70,6 +73,8 @@ class ResultsData
             'condicion' => ['Usuario', 'Acompañante'], 'sexo' => ['Masculino', 'Femenino'],
             'estudios' => ['Analfabeto', 'Primaria', 'Secundaria', 'Superior técnico', 'Superior universitario'],
             'seguro' => ['SIS', 'Ninguno', 'Otro'],
+            'paciente' => ['Nuevo', 'Continuador'],
+            'personal' => ['Médico', 'Obstetra', 'Enfermera', 'Psicólogo', 'Odontólogo', 'Otros'],
         ];
         $demographics = [];
         foreach ($demographicLabels as $field => $labels) {
@@ -99,7 +104,8 @@ class ResultsData
             'filtros' => $filters,
             'digitadores' => $digitadores->map(fn ($u) => ['id' => $u->id, 'nombre' => $u->name, 'establecimiento' => $u->establecimiento]),
             'comparacion' => $comparison, 'catalogo' => $catalogo, 'items' => $items, 'dimensiones' => $dimensions,
-            'resumen' => ['encuestas' => $total, 'establecimientos' => $eessTotal, 'validos' => array_sum(array_column($items, 'validos')), 'satisfechos' => array_sum(array_column($items, 'satisfechos')), 'excluidos' => $total * 22 - array_sum(array_column($items, 'validos'))],
+            'resumen' => ['encuestas' => $total, 'establecimientos' => $eessTotal] + ResultMetrics::aggregate($items, $total),
+            'buen_trato' => ResultMetrics::buenTrato($items, $total),
             'encuestas' => $export ? null : (clone $q)->select('e.id', 'e.numero', 'e.fecha', 's.nombre as establecimiento')->orderByDesc('e.id')->paginate(15)->withQueryString(),
             'periodos_incluidos' => $export ? DB::table('periodos')->whereIn('id', (clone $q)->select('e.periodo_id'))->orderBy('abre_at')->pluck('nombre')->all() : [],
             'actualizado' => now('America/Lima')->format('d/m/Y H:i:s'),
