@@ -6,7 +6,7 @@ export type Totales = Totals & {
     insatisfechos: number;
     satisfaccion: number | null;
     insatisfaccion: number | null;
-    estado: 'Sin datos válidos' | 'Por mejorar' | 'En proceso' | 'Aceptable';
+    estado: typeof resultLabels[keyof typeof resultLabels];
 };
 export type Grupo = Totales & { preguntas: number[]; excluidos: number };
 type ReportItem = Totales & Question & {
@@ -21,10 +21,18 @@ export type ReportData = {
     items: ReportItem[];
 };
 
+export const resultLabels = {
+    danger: 'Por mejorar',
+    warning: 'En proceso',
+    success: 'Aceptable',
+    neutral: 'Sin datos válidos',
+} as const;
+
 export function resultStatus(t: Totals) {
-    if (!t.validos) return { tone: 'neutral', label: 'Sin datos válidos' };
-    const value = 100 * (t.validos - t.satisfechos) / t.validos;
-    return value > 60 ? { tone: 'danger', label: 'Por mejorar' } : value >= 40 ? { tone: 'warning', label: 'En proceso' } : { tone: 'success', label: 'Aceptable' };
+    const scaled = 100 * (t.validos - t.satisfechos);
+    const tone: keyof typeof resultLabels = !t.validos ? 'neutral'
+        : scaled > 60 * t.validos ? 'danger' : scaled >= 40 * t.validos ? 'warning' : 'success';
+    return { tone, label: resultLabels[tone] };
 }
 
 export function StatusBadge({ totals }: { totals: Totals }) {

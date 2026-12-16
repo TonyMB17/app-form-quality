@@ -14,11 +14,11 @@ function metrics(validos, satisfechos) {
         satisfaccion:validos ? satisfechos/validos : null,
         insatisfaccion:validos ? (validos-satisfechos)/validos : null};
 }
-function report(encuestas) {
+function report(encuestas, noValidPairs=false) {
     const items = groups.flatMap(([dimension, numbers])=>numbers.map(numero=>{
-        const valid = numero===5 || numero>=19 ? 0 : numero===6 ? encuestas/2 : encuestas;
+        const valid = noValidPairs || numero===5 || numero>=19 ? 0 : numero===6 ? encuestas/2 : encuestas;
         const satisfied = [10,6,4,0,0,4,7,9,10,2,1,5,3,7,8,7,9,10,0,0,0,0][numero-1];
-        return {...metrics(valid, encuestas ? satisfied : 0), dimension, numero,
+        return {...metrics(valid, valid ? satisfied : 0), dimension, numero,
             expectativa:'Expectativa '+numero,
             percepcion:numero===1 ? '¿Usted fue atendido sin diferencia alguna en relación a otras personas?' : 'Texto de la pregunta '+numero,
             no_aplica:encuestas-valid, sin_respuesta:0, incompletos:0};
@@ -70,7 +70,7 @@ const server=createServer((req,res)=>{
         if(page.props.filtros.periodo==='1') {
             Object.assign(page.props,report(0));
             page.props.datos_generales={...profile, distribuciones:{}, microredes:[]};
-        }
+        } else if (page.props.filtros.microred) Object.assign(page.props,report(10,true));
         page.props.periodo_seleccionado=periodos.find(p=>String(p.id)===page.props.filtros.periodo)?.nombre ?? null;
         res.setHeader('X-Inertia','true');
         res.setHeader('Content-Type','application/json');
@@ -160,7 +160,60 @@ try {
         await network.click();
         await expect(distribution.first()).toBeHidden();
         await variables.press('ArrowRight');
-        await expect(page.getByRole('tabpanel').locator('.question-group-row')).toHaveCount(22);
+        const matrix=panel.locator('.improvement-matrix');
+        const levels=matrix.getByRole('group',{name:'Filtrar preguntas por estado'});
+        const matrixRows=matrix.getByRole('listitem');
+        await expect(matrixRows).toHaveCount(22);
+        await expect(levels.locator('strong')).toHaveText(['4','3','10','5']);
+        await expect(matrix.locator('.matrix-overall')).toContainText('38.2 %');
+        for(const [name,numbers] of groups) {
+            const group=matrix.getByRole('article',{name});
+            await expect(group.getByRole('heading')).toHaveText(name);
+            await expect(group.getByRole('button')).toHaveText(numbers.map(n=>'P'+String(n).padStart(2,'0')));
+        }
+        const reliability=matrix.getByRole('article',{name:'Fiabilidad'});
+        const subtotal=reliability.locator('header');
+        await expect(subtotal.locator('.matrix-score')).toContainText(/50\.0 %.*20 de 40/);
+        await expect(subtotal.locator('.result-badge')).toContainText('En proceso');
+        await expect(reliability.locator('li .result-badge')).toHaveText([/Aceptable/,/En proceso/,/En proceso/,/Por mejorar/,/Sin datos válidos/]);
+        await expect(reliability.locator('li .matrix-score strong')).toHaveText(['0.0 %','40.0 %','60.0 %','100.0 %','—']);
+        await expect(reliability.getByRole('listitem').last().locator('.matrix-track')).toHaveCount(0);
+        for(const screenWidth of [width,extraWidth]){
+            await page.setViewportSize({width:screenWidth,height:850});
+            expect(await matrix.evaluate(el=>el.scrollWidth<=el.clientWidth && el.getBoundingClientRect().right<=innerWidth)).toBe(true);
+            if(process.env.REPORT_PREVIEW) {
+                await matrix.evaluate(el=>el.scrollIntoView());
+                await page.screenshot({animations:'disabled',path:process.env.REPORT_PREVIEW+screenWidth+'-matrix.png'});
+            }
+        }
+        await page.setViewportSize({width,height:850});
+        const priority=levels.getByRole('button',{name:/Por mejorar/});
+        if(width<500) await priority.tap();
+        else await priority.press('Enter');
+        await expect(priority).toHaveAttribute('aria-pressed','true');
+        await expect(matrix.getByRole('article')).toHaveCount(2);
+        await expect(matrixRows.getByRole('button')).toHaveText(['P04','P10','P11','P13']);
+        await expect(subtotal.locator('.matrix-score')).toContainText(/50\.0 %.*20 de 40/);
+        const question=matrix.getByRole('button',{name:'Ver pregunta P04'});
+        await question.click();
+        await expect(page.getByRole('note')).toContainText('Expectativa 4');
+        await question.press('Escape');
+        await levels.getByRole('button',{name:/En proceso/}).click();
+        await expect(matrixRows.getByRole('button')).toHaveText(['P02','P03','P12']);
+        await levels.getByRole('button',{name:/Sin datos válidos/}).click();
+        await expect(matrixRows.getByRole('button')).toHaveText(['P05','P19','P20','P21','P22']);
+        await priority.click();
+        await page.locator('#microred').click();
+        await page.getByRole('option').last().click();
+        await expect(matrix.getByRole('status')).toContainText('Ninguna pregunta está en «Por mejorar»');
+        await expect(matrixRows).toHaveCount(0);
+        await matrix.getByRole('button',{name:'Ver todas'}).click();
+        await expect(matrixRows).toHaveCount(22);
+        await expect(matrix.locator('.matrix-track')).toHaveCount(0);
+        await expect(levels.locator('strong')).toHaveText(['0','0','0','22']);
+        await page.locator('#microred').click();
+        await page.getByRole('option').first().click();
+        await expect(levels.locator('strong')).toHaveText(['4','3','10','5']);
         await page.getByRole('tab',{name:'Buen trato'}).click();
         await expect(page.getByRole('tabpanel').locator('.question-group-row')).toHaveCount(6);
         await expect(page.getByText('Texto de la pregunta 22',{exact:false})).toBeVisible();
@@ -168,6 +221,9 @@ try {
         await page.getByRole('option',{name:'Capacitación'}).click();
         await expect(page.locator('#periodo')).toHaveValue('Capacitación');
         await expect(page.getByRole('tab',{name:'Buen trato'})).toHaveAttribute('aria-selected','true');
+        await page.getByRole('tab',{name:'Matriz de mejora'}).click();
+        await expect(matrix.getByRole('status')).toContainText('No hay encuestas');
+        await expect(matrixRows).toHaveCount(0);
         await variables.click();
         await expect(panel.getByRole('status')).toContainText('No hay encuestas');
         await expect(panel.locator('.profile-stack,.profile-meter')).toHaveCount(0);

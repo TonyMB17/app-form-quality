@@ -697,3 +697,110 @@
     .profile-stack>span, .profile-meter span { transition:width .25s ease }
     .profile-networks>summary svg:last-child { transition:transform .18s ease }
 }
+
+/* Matriz de mejora */
+.improvement-matrix {
+    --matrix-inset:clamp(12px,1.5vw,20px);
+    margin:20px 0;
+    font-size:var(--type-sm);
+    font-variant-numeric:tabular-nums;
+    color:var(--admin-ink);
+}
+.matrix-intro, .matrix-scope, .matrix-overall { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px }
+.matrix-intro, .matrix-scope { justify-content:space-between }
+.matrix-intro p, .matrix-scope, .matrix-line small { color:var(--admin-muted); font-size:var(--type-xs); margin:0; font-weight:500 }
+.matrix-overall { font-size:13px; font-weight:700 }
+.matrix-overall strong { color:var(--status-color); font-size:var(--type-xl); letter-spacing:-.03em }
+.matrix-filters { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-top:16px }
+.matrix-filters button {
+    display:grid;
+    grid-template-columns:auto 1fr auto;
+    align-items:center;
+    gap:2px 8px;
+    text-align:left;
+    color:var(--status-color);
+    background:var(--admin-surface);
+    border:1px solid var(--admin-line);
+    border-radius:12px;
+    padding:14px var(--matrix-inset);
+    font-weight:750;
+    line-height:1.4;
+    cursor:pointer;
+}
+.matrix-filters button:disabled { cursor:default; background:#f5f4f7; color:var(--admin-muted) }
+.matrix-filters strong { grid-area:1/3/3/4; font-size:var(--type-xl) }
+.matrix-filters small { grid-column:2; font-size:var(--type-xs); color:var(--admin-muted); font-weight:500 }
+.matrix-filters button[aria-pressed=true] { background:var(--status-bg); border-color:currentColor; box-shadow:inset 0 0 0 1px currentColor }
+.matrix-scope { min-height:48px; padding:6px 0 }
+.matrix-scope span { flex:1 1 220px }
+.matrix-scope button { border:1px solid #d9cbe8; background:white; color:var(--admin-purple); border-radius:8px; font-weight:750; cursor:pointer; padding:8px 12px }
+.matrix-group, .matrix-empty { margin:0 0 16px; background:var(--admin-surface); border:1px solid var(--admin-line); border-radius:14px }
+.improvement-matrix .matrix-empty { margin-top:16px; text-align:center; padding:32px 16px }
+.matrix-group ul { list-style:none; margin:0; padding:0 }
+.matrix-line {
+    display:grid;
+    grid-template-columns:auto minmax(0,1fr) minmax(120px,14%) minmax(144px,18%) 140px;
+    align-items:center;
+    gap:8px 16px;
+    padding:14px var(--matrix-inset);
+    font-size:13px;
+    line-height:1.5;
+}
+header.matrix-line {
+    border-radius:13px 13px 0 0;
+    background:var(--status-bg);
+    box-shadow:inset 4px 0 var(--status-color);
+}
+header.matrix-line>div:first-child { grid-column:1/3 }
+.matrix-line h3 { margin:0 0 4px; font-size:var(--type-base); font-weight:800; line-height:1.3 }
+li.matrix-line+li { border-top:1px solid var(--line) }
+.matrix-line .result-badge { padding:6px 10px; justify-self:end }
+header.matrix-line .result-badge { background:var(--admin-surface) }
+.matrix-line .question-code { margin:0; padding:0; background:none; color:var(--status-color); justify-self:start }
+.matrix-line .question-code>button { color:inherit; background:var(--status-bg); border:1px solid transparent; padding:8px; cursor:pointer }
+.matrix-text { overflow-wrap:anywhere }
+.matrix-metric>span { display:block; font-size:var(--type-xs); font-weight:600; margin-bottom:3px }
+.matrix-metric>div:first-of-type { display:flex; align-items:baseline; flex-wrap:wrap; column-gap:8px }
+.matrix-metric strong { font-size:var(--type-sm); white-space:nowrap }
+.matrix-metric small { white-space:nowrap }
+.matrix-score strong { color:var(--status-color); font-size:var(--type-base); font-weight:800 }
+.matrix-track { margin-top:4px; height:7px; background:#eeebf1; border-radius:4px; overflow:hidden }
+header.matrix-line .matrix-track { background:var(--admin-surface) }
+.matrix-track span { display:block; height:100%; border-radius:inherit; background:var(--status-color) }
+@media (min-width:841px) {
+    li.matrix-line .matrix-metric>span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
+}
+@media (max-width:960px) {
+    .matrix-filters { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
+@media (max-width:840px) {
+    .matrix-line { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 12px }
+    header.matrix-line>div:first-child { grid-column:1 }
+    .matrix-line .result-badge { grid-area:1/2 }
+    .matrix-text { grid-column:1/-1 }
+    .matrix-metric { align-self:start }
+    .matrix-metric>span { color:var(--admin-muted) }
+    .matrix-metric strong { font-size:var(--type-sm) }
+}
+@media (max-width:540px) {
+    .matrix-intro { gap:12px }
+    .matrix-overall { gap:6px 10px }
+    .matrix-overall strong { font-size:var(--type-lg) }
+    .matrix-filters { gap:8px }
+    .matrix-filters button { font-size:13px; padding:10px; grid-template-columns:1fr auto; column-gap:4px }
+    .matrix-filters svg { display:none }
+    .matrix-filters strong { grid-area:1/2; font-size:18px }
+    .matrix-filters small { grid-column:1/-1 }
+    .matrix-scope { padding:12px 0 }
+    .matrix-line .result-badge, .matrix-overall .result-badge { font-size:11px; gap:4px; padding:5px 8px }
+    .matrix-line h3 { font-size:var(--type-sm); overflow-wrap:anywhere }
+    .matrix-line { gap:10px 8px }
+}
+@media (hover:hover) {
+    .matrix-filters button:not(:disabled):hover { background:var(--status-bg); border-color:currentColor }
+    .matrix-line .question-code>button:hover { border-color:currentColor }
+    .matrix-scope button:hover { background:var(--admin-purple-soft) }
+}
+@media (prefers-reduced-motion:no-preference) {
+    .matrix-track span { transition:width .25s ease }
+}

@@ -1,5 +1,6 @@
 import { ChartColumn, ListChecks, HeartHandshake, Target, Users, ChevronDown, Map, RotateCcw } from 'lucide-react';
 import ResultsDownload from '../components/ResultsDownload';
+import ImprovementMatrix from '../components/ImprovementMatrix';
 import QuestionCode from '../components/QuestionCode';
 import SearchableFilter from '../components/SearchableFilter';
 import RespondentStats, { GoalProgress, type RespondentData } from '../components/RespondentStats';
@@ -113,8 +114,9 @@ export default function Tablero(p: Props) {
             hidden={tab !== key} tabIndex={0}>
             {tab === key && key === 'variables' && <RespondentStats data={p.datos_generales} total={p.resumen.encuestas} />}
             {tab === key && key === 'metas' && <GoalProgress data={p.datos_generales} />}
-            {tab === key && (key === 'matriz' || key === 'buen_trato') &&
-                <QuestionGroups data={p} goodCare={key === 'buen_trato'} />}
+            {tab === key && key === 'matriz' &&
+                <ImprovementMatrix resumen={p.resumen} dimensiones={p.dimensiones} items={p.items} />}
+            {tab === key && key === 'buen_trato' && <GoodCare data={p} />}
             {tab === key && key === 'general' && <>
                 <ResultsOverview resumen={p.resumen} dimensiones={p.dimensiones} items={p.items} />
         <details className="territory-disclosure" open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}>
@@ -133,32 +135,27 @@ export default function Tablero(p: Props) {
     </main></>;
 }
 
-function QuestionGroups({ data, goodCare }: { data: Props; goodCare: boolean }) {
-    const groups = goodCare ? [{ ...data.buen_trato, nombre: 'Buen trato' }] : data.dimensiones;
+function GoodCare({ data }: { data: Props }) {
+    const group = data.buen_trato;
     return <section className="question-groups">
         <div className="results-heading"><div>
-            <h2>{goodCare ? 'Buen trato' : 'Matriz de mejora'}</h2>
-            <p>{goodCare ? 'Resultado conjunto de seis preguntas de las cinco dimensiones.' :
-                'Insatisfacción por dimensión y pregunta. Menos del 40 % es aceptable, del 40 al 60 % está en proceso y más del 60 % requiere mejora.'}</p>
+            <h2>Buen trato</h2>
+            <p>Resultado conjunto de seis preguntas de las cinco dimensiones.</p>
         </div></div>
-        {groups.map(group => <article key={group.nombre}>
-            <header><h3>{goodCare ? 'Satisfacción general' : group.nombre}</h3>
-                <strong>{goodCare ? porcentaje(group) : dissatisfaction(group)}</strong>
+        <article>
+            <header><h3>Satisfacción general</h3>
+                <strong>{porcentaje(group)}</strong>
                 <span>{group.validos} pares válidos</span>
                 <StatusBadge totals={group} />
             </header>
             {data.items.filter(item => group.preguntas.includes(item.numero)).map(item =>
                 <div className="question-group-row" key={item.numero}>
                     <QuestionCode question={item} />
-                    <div>{goodCare && <small>{item.dimension}</small>}{item.percepcion}</div>
-                    <strong>{goodCare ? porcentaje(item) : dissatisfaction(item)}</strong>
+                    <div><small>{item.dimension}</small>{item.percepcion}</div>
+                    <strong>{porcentaje(item)}</strong>
                     <StatusBadge totals={item} />
                 </div>)}
-        </article>)}
-        {goodCare && <p className="chart-footnote">Los porcentajes muestran satisfacción. El semáforo clasifica la insatisfacción.</p>}
+        </article>
+        <p className="chart-footnote">Los porcentajes muestran satisfacción. El semáforo clasifica la insatisfacción.</p>
     </section>;
-}
-
-function dissatisfaction(item: Totales) {
-    return item.insatisfaccion === null ? '—' : (item.insatisfaccion * 100).toFixed(1) + ' %';
 }
