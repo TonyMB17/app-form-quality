@@ -42,18 +42,35 @@ export function StatusBadge({ totals }: { totals: Totals }) {
 
 const percent = (rate: number | null) => rate === null ? '—' : `${(rate * 100).toFixed(1)} %`;
 const count = new Intl.NumberFormat('es-PE').format;
+const pairs = (n: number) => n === 1 ? '1 par' : `${count(n)} pares`;
 
-function SatisfactionBar({ totals: t }: { totals: Totales }) {
+export function SatisfactionBar({ totals: t }: { totals: Totales }) {
     if (t.satisfaccion === null) return <span className="report-empty-bar">Sin pares válidos</span>;
 
     const positive = percent(t.satisfaccion);
     const negative = percent(t.insatisfaccion);
     return <span className="report-chart" role="img"
-        aria-label={`Satisfacción ${positive} (${t.satisfechos} pares). Insatisfacción ${negative} (${t.insatisfechos} pares).`}>
+        aria-label={`Satisfacción ${positive} (${pairs(t.satisfechos)}). Insatisfacción ${negative} (${pairs(t.insatisfechos)}).`}>
         <span className="report-positive">{positive} <small>({count(t.satisfechos)})</small></span>
         <span className="report-negative">{negative} <small>({count(t.insatisfechos)})</small></span>
         <span className="report-track"><span style={{ width: `${100 * t.satisfaccion}%` }} /></span>
     </span>;
+}
+
+export function SatisfactionLegend() {
+    return <div className="report-legend">
+        <span className="report-positive">Satisfacción</span>
+        <span className="report-negative">Insatisfacción</span>
+    </div>;
+}
+
+export function StatusKey() {
+    return <div className="report-key">
+        <strong>Semáforo de insatisfacción</strong>
+        <span className="success">Aceptable · menos del 40 %</span>
+        <span className="warning">En proceso · 40 a 60 %</span>
+        <span className="danger">Por mejorar · más del 60 %</span>
+    </div>;
 }
 
 function QuestionResult({ item }: { item: ReportItem }) {
@@ -99,10 +116,7 @@ export default function ResultsOverview({ resumen: r, dimensiones, items }: Repo
                     <h2 id="dimensions-title">Resultados por dimensión</h2>
                     <p>Despliega una dimensión para ver sus preguntas. Las cifras entre paréntesis indican la cantidad de pares.</p>
                 </div>
-                <div className="report-legend">
-                    <span className="report-positive">Satisfacción</span>
-                    <span className="report-negative">Insatisfacción</span>
-                </div>
+                <SatisfactionLegend />
             </div>
             {r.validos ? <div className="report-base">
                 <strong>{count(r.validos)} pares válidos</strong>
@@ -134,12 +148,7 @@ export default function ResultsOverview({ resumen: r, dimensiones, items }: Repo
                     <p>Selecciona el código para leer la expectativa y la percepción. Un par excluido puede figurar en varias categorías, por lo que sus conteos no se suman.</p>
                 </div>
             </details>)}
-            <div className="report-key">
-                <strong>Semáforo de insatisfacción</strong>
-                <span className="success">Aceptable · menos del 40 %</span>
-                <span className="warning">En proceso · 40 a 60 %</span>
-                <span className="danger">Por mejorar · más del 60 %</span>
-            </div>
+            <StatusKey />
         </section>
     </div>;
 }

@@ -1,11 +1,11 @@
 import { ChartColumn, ListChecks, HeartHandshake, Target, Users, ChevronDown, Map, RotateCcw } from 'lucide-react';
 import ResultsDownload from '../components/ResultsDownload';
 import ImprovementMatrix from '../components/ImprovementMatrix';
-import QuestionCode from '../components/QuestionCode';
+import GoodCare from '../components/GoodCare';
 import SearchableFilter from '../components/SearchableFilter';
 import RespondentStats, { GoalProgress, type RespondentData } from '../components/RespondentStats';
 import ResultsComparison, { type ComparisonRow } from '../components/ResultsComparison';
-import ResultsOverview, { StatusBadge, type Totales, type Grupo, type ReportData } from '../components/ResultsOverview';
+import ResultsOverview, { type Grupo, type ReportData } from '../components/ResultsOverview';
 import { AdminPageHeader, AppHeader, Pagination } from '../components/Interface';
 import { Head, Link, router } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
@@ -23,7 +23,6 @@ type Props = ReportData & {
     encuestas: { data: { id: number; numero: number; fecha: string; establecimiento: string }[]; total: number; current_page: number; last_page: number; next_page_url: string | null; prev_page_url: string | null };
     actualizado: string; es_digitador: boolean;
 };
-function porcentaje(t: Totales) { return t.satisfaccion === null ? 'Sin pares válidos' : `${(100 * t.satisfaccion).toFixed(1)} %`; }
 const tabs = [
     { key: 'general', label: 'Reportes', icon: ChartColumn },
     { key: 'variables', label: 'Variables de control', icon: Users },
@@ -116,7 +115,8 @@ export default function Tablero(p: Props) {
             {tab === key && key === 'metas' && <GoalProgress data={p.datos_generales} />}
             {tab === key && key === 'matriz' &&
                 <ImprovementMatrix resumen={p.resumen} dimensiones={p.dimensiones} items={p.items} />}
-            {tab === key && key === 'buen_trato' && <GoodCare data={p} />}
+            {tab === key && key === 'buen_trato' &&
+                <GoodCare group={p.buen_trato} items={p.items} surveys={p.resumen.encuestas} />}
             {tab === key && key === 'general' && <>
                 <ResultsOverview resumen={p.resumen} dimensiones={p.dimensiones} items={p.items} />
         <details className="territory-disclosure" open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}>
@@ -133,29 +133,4 @@ export default function Tablero(p: Props) {
         </>}
         </div>)}
     </main></>;
-}
-
-function GoodCare({ data }: { data: Props }) {
-    const group = data.buen_trato;
-    return <section className="question-groups">
-        <div className="results-heading"><div>
-            <h2>Buen trato</h2>
-            <p>Resultado conjunto de seis preguntas de las cinco dimensiones.</p>
-        </div></div>
-        <article>
-            <header><h3>Satisfacción general</h3>
-                <strong>{porcentaje(group)}</strong>
-                <span>{group.validos} pares válidos</span>
-                <StatusBadge totals={group} />
-            </header>
-            {data.items.filter(item => group.preguntas.includes(item.numero)).map(item =>
-                <div className="question-group-row" key={item.numero}>
-                    <QuestionCode question={item} />
-                    <div><small>{item.dimension}</small>{item.percepcion}</div>
-                    <strong>{porcentaje(item)}</strong>
-                    <StatusBadge totals={item} />
-                </div>)}
-        </article>
-        <p className="chart-footnote">Los porcentajes muestran satisfacción. El semáforo clasifica la insatisfacción.</p>
-    </section>;
 }

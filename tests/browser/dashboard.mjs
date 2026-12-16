@@ -14,13 +14,22 @@ function metrics(validos, satisfechos) {
         satisfaccion:validos ? satisfechos/validos : null,
         insatisfaccion:validos ? (validos-satisfechos)/validos : null};
 }
-function report(encuestas, noValidPairs=false) {
+const carePrompts = {
+    1:'¿Usted fue atendido sin diferencia alguna en relación a otras personas?',
+    3:'¿Su atención se realizó según el horario publicado en el establecimiento de salud?',
+    9:'¿Cuando usted presentó algún problema o dificultad se resolvió inmediatamente?',
+    10:'¿Durante su atención en el consultorio se respetó su privacidad?',
+    17:'¿Usted comprendió la explicación que le brindó el médico u otro profesional sobre su salud o resultado de su atención?',
+    22:'¿El consultorio donde fue atendido contó con equipos disponibles y los materiales necesarios para su atención?',
+};
+function report(encuestas, {noValidPairs=false, equipmentPairs=0}={}) {
     const items = groups.flatMap(([dimension, numbers])=>numbers.map(numero=>{
-        const valid = noValidPairs || numero===5 || numero>=19 ? 0 : numero===6 ? encuestas/2 : encuestas;
+        const valid = noValidPairs ? 0 : numero===22 ? equipmentPairs :
+            numero===5 || numero>=19 ? 0 : numero===6 ? encuestas/2 : encuestas;
         const satisfied = [10,6,4,0,0,4,7,9,10,2,1,5,3,7,8,7,9,10,0,0,0,0][numero-1];
         return {...metrics(valid, valid ? satisfied : 0), dimension, numero,
             expectativa:'Expectativa '+numero,
-            percepcion:numero===1 ? '¿Usted fue atendido sin diferencia alguna en relación a otras personas?' : 'Texto de la pregunta '+numero,
+            percepcion:carePrompts[numero] ?? 'Texto de la pregunta '+numero,
             no_aplica:encuestas-valid, sin_respuesta:0, incompletos:0};
     }));
     function aggregate(rows) {
@@ -70,7 +79,8 @@ const server=createServer((req,res)=>{
         if(page.props.filtros.periodo==='1') {
             Object.assign(page.props,report(0));
             page.props.datos_generales={...profile, distribuciones:{}, microredes:[]};
-        } else if (page.props.filtros.microred) Object.assign(page.props,report(10,true));
+        } else if (page.props.filtros.microred) Object.assign(page.props,report(10,{noValidPairs:true}));
+        else if (page.props.filtros.eess) Object.assign(page.props,report(10,{equipmentPairs:5}));
         page.props.periodo_seleccionado=periodos.find(p=>String(p.id)===page.props.filtros.periodo)?.nombre ?? null;
         res.setHeader('X-Inertia','true');
         res.setHeader('Content-Type','application/json');
@@ -215,12 +225,53 @@ try {
         await page.getByRole('option').first().click();
         await expect(levels.locator('strong')).toHaveText(['4','3','10','5']);
         await page.getByRole('tab',{name:'Buen trato'}).click();
-        await expect(page.getByRole('tabpanel').locator('.question-group-row')).toHaveCount(6);
-        await expect(page.getByText('Texto de la pregunta 22',{exact:false})).toBeVisible();
+        const care=panel.locator('.good-care');
+        const rows=care.getByRole('listitem');
+        const original=['P01','P03','P09','P10','P17','P22'];
+        await expect(rows.getByRole('button')).toHaveText(original);
+        await expect(rows.locator('.care-question strong')).toHaveText(['Fiabilidad','Fiabilidad','Capacidad de respuesta','Seguridad','Empatía','Aspectos tangibles']);
+        await expect(rows.locator('.result-badge')).toHaveText([/Aceptable/,/En proceso/,/Aceptable/,/Por mejorar/,/Aceptable/,/Sin datos válidos/]);
+        await expect(care.locator('.care-total')).toContainText('50 pares válidos · 10 excluidos');
+        await expect(care.locator('.care-total .report-chart')).toHaveAccessibleName(/70.0 % \(35 pares\).*30.0 % \(15 pares\)/);
+        await expect(rows.last().locator('.report-empty-bar')).toBeVisible();
+        await expect(rows.last().locator('.report-track')).toHaveCount(0);
+        for(const screenWidth of [width,extraWidth]){
+            await page.setViewportSize({width:screenWidth,height:850});
+            expect(await care.evaluate(el=>el.scrollWidth<=el.clientWidth && el.getBoundingClientRect().right<=innerWidth)).toBe(true);
+            if(process.env.REPORT_PREVIEW) {
+                await care.evaluate(el=>el.scrollIntoView());
+                await page.screenshot({animations:'disabled',path:process.env.REPORT_PREVIEW+screenWidth+'-care.png'});
+            }
+        }
+        await page.setViewportSize({width,height:850});
+        const priorityCare=care.getByRole('button',{name:'Mayor insatisfacción'});
+        if(width<500) await priorityCare.tap();
+        else await priorityCare.press('Enter');
+        await expect(rows.getByRole('button')).toHaveText(['P10','P03','P17','P01','P09','P22']);
+        await page.locator('#eess').click();
+        await page.getByRole('option').last().click();
+        await expect(rows.first().getByRole('button')).toHaveText('P22');
+        await expect(rows.first().locator('.report-negative')).toContainText('100.0 % (5)');
+        await expect(rows.first().locator('.result-badge')).toContainText('Por mejorar');
+        await expect(care.locator('.care-total .report-positive')).toContainText('63.6 % (35)');
+        await expect(care.locator('.care-total')).toContainText('55 pares válidos · 5 excluidos');
+        const p22=care.getByRole('button',{name:'Ver pregunta P22'});
+        await p22.click();
+        await expect(page.getByRole('note')).toContainText('equipos disponibles');
+        await p22.press('Escape');
+        await care.getByRole('button',{name:'Orden original'}).click();
+        await expect(rows.getByRole('button')).toHaveText(original);
+        await page.locator('#microred').click();
+        await page.getByRole('option').last().click();
+        await expect(care.locator('.report-empty-bar')).toHaveCount(7);
+        await expect(care.locator('.report-track')).toHaveCount(0);
+        await expect(priorityCare).toHaveCount(0);
         await page.locator('#periodo').fill('capacitacion');
         await page.getByRole('option',{name:'Capacitación'}).click();
         await expect(page.locator('#periodo')).toHaveValue('Capacitación');
         await expect(page.getByRole('tab',{name:'Buen trato'})).toHaveAttribute('aria-selected','true');
+        await expect(care.getByRole('status')).toContainText('No hay encuestas');
+        await expect(rows).toHaveCount(0);
         await page.getByRole('tab',{name:'Matriz de mejora'}).click();
         await expect(matrix.getByRole('status')).toContainText('No hay encuestas');
         await expect(matrixRows).toHaveCount(0);
