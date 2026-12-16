@@ -89,7 +89,8 @@ class ResultsWorkbook
         foreach (['microredes','establecimientos'] as $mode) {
             if (!in_array($section, ['completo',$mode])) continue;
             $territories = $data['comparacion'];
-            if ($mode === 'microredes') {
+            // The complete workbook reuses the facility totals for both levels.
+            if ($mode === 'microredes' && $section === 'completo') {
                 $territories = $territories->groupBy('microred')->map(function($members,$name) use ($questions) {
                     $items = [];
                     foreach ($questions as $q) {

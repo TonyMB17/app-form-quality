@@ -1,13 +1,15 @@
 <?php
 namespace App\Support;
 
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class ResultsData
 {
-    public function build(Request $r, bool $export = false): array
+    private function scope(Request $r): array
     {
         abort_unless($r->user()->role === 'administrador', 403);
         $ids = AmbitoEncuestas::ids($r->user());
@@ -25,10 +27,11 @@ class ResultsData
         // An explicit "todos" must survive filtering, pagination and Excel downloads.
         $filters['periodo'] = (string) ($filters['periodo'] ?? $official?->id ?? 'todos');
         $selected = $filters['periodo'] === 'todos' ? null : $periods->firstWhere('id', (int) $filters['periodo']);
-        $eessFiltrados = $catalogo->filter(fn ($eess) =>
+        $facilities = $catalogo->filter(fn ($eess) =>
             (empty($filters['microred']) || $eess->microred === $filters['microred'])
             && (empty($filters['eess']) || $eess->id == $filters['eess'])
-        )->pluck('id');
+        )->values();
+        $eessFiltrados = $facilities->pluck('id');
         $digitadores = DB::table('users as u')->join('establecimientos as s', 's.id', '=', 'u.establecimiento_id')
             ->where('u.role', 'digitador')->whereIn('s.id', $eessFiltrados)
             ->orderBy('u.name')->get(['u.id', 'u.name', 's.nombre as establecimiento', 's.microred']);
@@ -40,12 +43,65 @@ class ResultsData
         if (!empty($filters['microred'])) $q->where('s.microred', $filters['microred']);
         if (!empty($filters['eess'])) $q->where('s.id', $filters['eess']);
         if (!empty($filters['digitador'])) $q->where('e.user_id', $filters['digitador']);
+        return compact('q', 'filters', 'facilities', 'catalogo', 'digitadores', 'periods', 'started', 'selected');
+    }
+
+    private function responseCounts(Builder $query): Builder
+    {
+        $numeric = "r.expectativa IN ('1','2','3','4','5','6','7') AND r.percepcion IN ('1','2','3','4','5','6','7')";
+        return $query->join('respuestas as r', 'r.encuesta_id', '=', 'e.id')
+            ->select('r.item')
+            ->selectRaw("SUM(CASE WHEN {$numeric} THEN 1 ELSE 0 END) as validos")
+            ->selectRaw("SUM(CASE WHEN {$numeric} AND CAST(r.percepcion AS DECIMAL) >= CAST(r.expectativa AS DECIMAL) THEN 1 ELSE 0 END) as satisfechos");
+    }
+
+    public function comparison(Request $r): Collection
+    {
+        ['q' => $q, 'facilities' => $facilities] = $this->scope($r);
+        $mode = $r->validate(['modo' => ['required', Rule::in(['microredes', 'establecimientos'])]])['modo'];
+
+        return $this->territories($q, $facilities, $mode);
+    }
+
+    private function territories(Builder $q, Collection $facilities, string $mode): Collection
+    {
+        $networks = $mode === 'microredes';
+        $column = $networks ? 's.microred' : 's.id';
+        $counts = $this->responseCounts(clone $q)->addSelect($column.' as territorio')
+            ->groupBy($column, 'r.item')->get()->groupBy('territorio');
+        $surveys = (clone $q)->select($column.' as territorio')->selectRaw('COUNT(*) as total')
+            ->groupBy($column)->pluck('total', 'territorio');
+        $units = $networks ? $facilities->unique('microred')->sortBy('microred') : $facilities;
+        $items = EncuestaItems::all();
+
+        return $units->map(function ($unit) use ($networks, $counts, $surveys, $items) {
+            $id = $networks ? $unit->microred : $unit->id;
+            $rows = collect($counts->get($id, []))->keyBy('item');
+            return [
+                'id' => $id,
+                'nombre' => $networks ? ($unit->microred ?: 'Sin microred') : $unit->nombre,
+                'codigo' => $networks ? null : $unit->codigo_renipress,
+                'microred' => $unit->microred,
+                'encuestas' => (int) ($surveys[$id] ?? 0),
+                'items' => array_map(fn ($i) => [
+                    'numero' => $i['numero'], 'dimension' => $i['dimension'],
+                    'validos' => (int) ($rows->get($i['numero'])->validos ?? 0),
+                    'satisfechos' => (int) ($rows->get($i['numero'])->satisfechos ?? 0),
+                ], $items),
+            ];
+        })->values();
+    }
+
+    public function build(Request $r, ?string $exportSection = null): array
+    {
+        [
+            'q' => $q, 'filters' => $filters, 'facilities' => $facilities, 'catalogo' => $catalogo,
+            'digitadores' => $digitadores, 'periods' => $periods, 'started' => $started, 'selected' => $selected,
+        ] = $this->scope($r);
+        $export = $exportSection !== null;
         $total = (clone $q)->count();
         $eessTotal = (clone $q)->distinct()->count('s.id');
-        $numeric = "r.expectativa IN ('1','2','3','4','5','6','7') AND r.percepcion IN ('1','2','3','4','5','6','7')";
-        $counts = DB::table('respuestas as r')->whereIn('r.encuesta_id', (clone $q)->select('e.id'))
-            ->select('r.item')->selectRaw("SUM(CASE WHEN {$numeric} THEN 1 ELSE 0 END) as validos")
-            ->selectRaw("SUM(CASE WHEN {$numeric} AND CAST(r.percepcion AS DECIMAL) >= CAST(r.expectativa AS DECIMAL) THEN 1 ELSE 0 END) as satisfechos")
+        $counts = $this->responseCounts(clone $q)
             ->selectRaw("SUM(CASE WHEN r.expectativa IS NULL OR r.percepcion IS NULL THEN 1 ELSE 0 END) as incompletos")
             ->selectRaw("SUM(CASE WHEN r.expectativa = 'No aplica' OR r.percepcion = 'No aplica' THEN 1 ELSE 0 END) as no_aplica")
             ->selectRaw("SUM(CASE WHEN r.expectativa = 'Sin respuesta' OR r.percepcion = 'Sin respuesta' THEN 1 ELSE 0 END) as sin_respuesta")
@@ -62,23 +118,6 @@ class ResultsData
             'nombre' => $name,
             'preguntas' => $rows->pluck('numero')->all(),
         ] + ResultMetrics::aggregate($rows->all(), $total))->values();
-        // Aggregate only surveys in the same authorized, filtered query as the overview.
-        $groupCounts = DB::table('respuestas as r')->join('encuestas as ge', 'ge.id', '=', 'r.encuesta_id')
-            ->whereIn('ge.id', (clone $q)->select('e.id'))
-            ->select('ge.establecimiento_id', 'r.item')
-            ->selectRaw("SUM(CASE WHEN {$numeric} THEN 1 ELSE 0 END) as validos")
-            ->selectRaw("SUM(CASE WHEN {$numeric} AND CAST(r.percepcion AS DECIMAL) >= CAST(r.expectativa AS DECIMAL) THEN 1 ELSE 0 END) as satisfechos")
-            ->groupBy('ge.establecimiento_id', 'r.item')->get()->groupBy('establecimiento_id');
-        $surveyCounts = (clone $q)->select('s.id')->selectRaw('COUNT(*) as total')->groupBy('s.id')->pluck('total', 'id');
-        $comparison = $catalogo->filter(fn ($s) => (empty($filters['microred']) || $s->microred === $filters['microred']) && (empty($filters['eess']) || $s->id == $filters['eess']))
-            ->map(function ($s) use ($groupCounts, $surveyCounts, $items) {
-                $rows = collect($groupCounts->get($s->id, []))->keyBy('item');
-                return ['id' => $s->id, 'nombre' => $s->nombre, 'codigo' => $s->codigo_renipress, 'microred' => $s->microred,
-                    'encuestas' => (int) ($surveyCounts[$s->id] ?? 0),
-                    'items' => array_map(fn ($i) => ['numero' => $i['numero'], 'dimension' => $i['dimension'],
-                        'validos' => (int) ($rows->get($i['numero'])->validos ?? 0),
-                        'satisfechos' => (int) ($rows->get($i['numero'])->satisfechos ?? 0)], $items)];
-            })->values();
         $demographicLabels = [
             'condicion' => ['Usuario', 'Acompañante'], 'sexo' => ['Masculino', 'Femenino'],
             'estudios' => ['Analfabeto', 'Primaria', 'Secundaria', 'Superior técnico', 'Superior universitario'],
@@ -99,11 +138,11 @@ class ResultsData
         }
         $byUser = (clone $q)->select('e.user_id')->selectRaw('COUNT(*) as total')->groupBy('e.user_id')->pluck('total', 'user_id');
         $periodoMeta = $selected ?? $started->first(fn ($periodo) => SurveyAccess::open($periodo)) ?? $started->first();
-        $avanceMeta = DB::table('encuestas')->whereIn('establecimiento_id', $comparison->pluck('id'))
+        $avanceMeta = DB::table('encuestas')->whereIn('establecimiento_id', $facilities->pluck('id'))
             ->where('periodo_id', $periodoMeta->id ?? 0)
             ->select('user_id')->selectRaw('COUNT(*) as total')->groupBy('user_id')->pluck('total', 'user_id');
         $accounts = DB::table('users as u')->join('establecimientos as s', 's.id', '=', 'u.establecimiento_id')
-            ->where('u.role', 'digitador')->whereIn('s.id', $comparison->pluck('id'))
+            ->where('u.role', 'digitador')->whereIn('s.id', $facilities->pluck('id'))
             ->orderBy('u.name')->get(['u.id', 'u.name', 's.nombre as establecimiento', 's.microred', 's.meta_encuestas'])
             ->when(!empty($filters['digitador']), fn ($users) => $users->where('id', $filters['digitador']))
             ->map(fn ($u) => ['id' => $u->id, 'nombre' => $u->name, 'establecimiento' => $u->establecimiento, 'microred' => $u->microred,
@@ -117,7 +156,12 @@ class ResultsData
             ]),
             'periodo_seleccionado' => $selected?->nombre,
             'digitadores' => $digitadores->map(fn ($u) => ['id' => $u->id, 'nombre' => $u->name, 'establecimiento' => $u->establecimiento]),
-            'comparacion' => $comparison, 'catalogo' => $catalogo, 'items' => $items, 'dimensiones' => $dimensions,
+            ...match ($exportSection) {
+                'completo', 'establecimientos' => ['comparacion' => $this->territories($q, $facilities, 'establecimientos')],
+                'microredes' => ['comparacion' => $this->territories($q, $facilities, 'microredes')],
+                default => [],
+            },
+            'catalogo' => $catalogo, 'items' => $items, 'dimensiones' => $dimensions,
             'resumen' => ['encuestas' => $total, 'establecimientos' => $eessTotal] + ResultMetrics::aggregate($items, $total),
             'buen_trato' => ResultMetrics::buenTrato($items, $total),
             'encuestas' => $export ? null : (clone $q)->select('e.id', 'e.numero', 'e.fecha', 's.nombre as establecimiento')->orderByDesc('e.id')->paginate(15)->withQueryString(),

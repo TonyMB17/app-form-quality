@@ -4,16 +4,15 @@ import ImprovementMatrix from '../components/ImprovementMatrix';
 import GoodCare from '../components/GoodCare';
 import SearchableFilter from '../components/SearchableFilter';
 import RespondentStats, { GoalProgress, type RespondentData } from '../components/RespondentStats';
-import ResultsComparison, { type ComparisonRow } from '../components/ResultsComparison';
+import ResultsComparison from '../components/ResultsComparison';
 import ResultsOverview, { type Grupo, type ReportData } from '../components/ResultsOverview';
 import { AdminPageHeader, AppHeader, Pagination } from '../components/Interface';
 import { Head, Link, router } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
-const resultados = ['periodos', 'periodo_seleccionado', 'filtros', 'digitadores', 'catalogo', 'resumen', 'dimensiones', 'items', 'buen_trato', 'encuestas', 'actualizado', 'comparacion', 'datos_generales'];
+const resultados = ['periodos', 'periodo_seleccionado', 'filtros', 'digitadores', 'catalogo', 'resumen', 'dimensiones', 'items', 'buen_trato', 'encuestas', 'actualizado', 'datos_generales'];
 type Filtros = { periodo: string; microred?: string; eess?: string | number; digitador?: string | number };
 type Props = ReportData & {
     datos_generales: RespondentData;
-    comparacion: ComparisonRow[];
     filtros: Filtros;
     periodos: { id: number; nombre: string; oficial: boolean }[];
     periodo_seleccionado: string | null;
@@ -35,6 +34,7 @@ type Tab = typeof tabs[number]['key'];
 export default function Tablero(p: Props) {
     const [tab, setTab] = useState<Tab>('general');
     const [territory, setTerritory] = useState<'microredes' | 'establecimientos'>('microredes');
+    const [revision, setRevision] = useState(0);
     const [expanded, setExpanded] = useState(false);
     const active = p.filtros.periodo !== 'todos' || Boolean(p.filtros.microred || p.filtros.eess || p.filtros.digitador);
     const [automatico, setAutomatico] = useState(true);
@@ -46,7 +46,11 @@ export default function Tablero(p: Props) {
         return () => { start(); finish(); };
     }, []);
     function actualizar() {
-        router.reload({ only: resultados, onSuccess: () => setFallo(false), onError: () => setFallo(true) });
+        router.reload({
+            only: resultados,
+            onSuccess: () => { setFallo(false); setRevision(n => n + 1); },
+            onError: () => setFallo(true),
+        });
     }
     useEffect(() => {
         if (!automatico || cargando) return;
@@ -126,7 +130,7 @@ export default function Tablero(p: Props) {
                     <button type="button" aria-pressed={territory === 'microredes'} onClick={() => setTerritory('microredes')}>Microredes</button>
                     <button type="button" aria-pressed={territory === 'establecimientos'} onClick={() => setTerritory('establecimientos')}>Establecimientos</button>
                 </div>
-                <ResultsComparison rows={p.comparacion} mode={territory} questions={p.items} />
+                <ResultsComparison filters={p.filtros} revision={revision} mode={territory} questions={p.items} />
             </>}
         </details>
         <section><h2>Encuestas del resultado ({p.encuestas.total})</h2><div className="table-wrap"><table><thead><tr><th>Número</th><th>EESS</th><th>Fecha</th><th>Detalle</th></tr></thead><tbody>{p.encuestas.data.map(e => <tr key={e.id}><td>{e.numero}</td><td>{e.establecimiento}</td><td>{e.fecha.split('-').reverse().join('/')}</td><td><Link href={`/encuestas/${e.id}`}>Ver encuesta {e.numero}</Link></td></tr>)}</tbody></table></div><Pagination currentPage={p.encuestas.current_page} lastPage={p.encuestas.last_page} previous={p.encuestas.prev_page_url} next={p.encuestas.next_page_url} /></section>

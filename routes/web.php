@@ -28,6 +28,7 @@ Route::middleware('auth')->group(function () {
     Route::put('/encuestas/{encuesta}', [\App\Http\Controllers\EncuestaController::class, 'update'])->whereNumber('encuesta');
 
     Route::get('/tablero', [\App\Http\Controllers\TableroController::class, 'index'])->name('tablero');
+    Route::get('/tablero/comparacion', [\App\Http\Controllers\TableroController::class, 'comparison'])->name('tablero.comparacion');
     Route::get('/encuestas', [\App\Http\Controllers\EncuestaController::class, 'index'])->name('encuestas.index');
     Route::get('/encuestas/nueva', [\App\Http\Controllers\EncuestaController::class, 'create'])->name('encuestas.create');
     Route::post('/encuestas', [\App\Http\Controllers\EncuestaController::class, 'store'])->name('encuestas.store');

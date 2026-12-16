@@ -17,7 +17,7 @@ class ResultsExportController extends Controller
             'completo', 'general', 'microredes', 'establecimientos', 'usuarios',
             'variables', 'matriz', 'buen_trato', 'metas',
         ])]]);
-        $data = DB::transaction(fn()=> $results->build($request, true));
+        $data = DB::transaction(fn()=> $results->build($request, $validated['seccion']));
         $book = $export->build($data, $validated['seccion']);
         $path = tempnam(sys_get_temp_dir(), 'results-');
         try {

@@ -61,7 +61,7 @@ const props = {
     digitadores:[{id:67,nombre:'Prueba',establecimiento:'CURAHUASI'}],
     ...report(10),
     datos_generales:profile,
-    comparacion:[], encuestas:{data:[],total:0,current_page:1,last_page:1}, actualizado:'12:00',
+    encuestas:{data:[],total:0,current_page:1,last_page:1}, actualizado:'12:00',
 };
 const manifest=JSON.parse(readFileSync('public/build/manifest.json','utf8'));
 const app=manifest['resources/js/app.tsx'];
@@ -98,7 +98,19 @@ try {
         const page=await browser.newPage({viewport:{width,height:850},hasTouch:width<500});
         page.setDefaultTimeout(6000);
         page.on('pageerror', error=>console.error(error.message));
-        await page.goto('http://127.0.0.1:5198/tablero');
+        const requests=[];
+        if(width===1280) await page.clock.install();
+        await page.route('**/tablero/comparacion?*', async route=>{
+            const params = Object.fromEntries(new URL(route.request().url()).searchParams);
+            requests.push(params);
+            if(requests.length===1) return route.fulfill({status:503});
+            const facility=params.modo==='establecimientos';
+            await route.fulfill({json:{comparacion:[{
+                id:facility ? 1 : 'CURAHUASI', nombre:'CURAHUASI', microred:'CURAHUASI', codigo:facility ? '00002630' : null,
+                encuestas:params.digitador ? 3 : 10, items:props.items,
+            }]}});
+        });
+        await page.goto('http://127.0.0.1:5198/tablero?periodo=2');
         await expect(page.getByRole('tab')).toHaveCount(5);
         await expect(page.getByRole('combobox')).toHaveCount(4);
         const overview = page.locator('.report-overview');
@@ -134,13 +146,51 @@ try {
             await summary.click();
             await expect(rows.first()).toBeHidden();
         }
-        await page.getByText('Comparación territorial',{exact:true}).first().click();
-        expect((await page.locator('.territory-disclosure').boundingBox()).width).toBe((await overview.boundingBox()).width);
+        const comparison=page.locator('.territory-disclosure');
+        const toggle=comparison.locator('summary').first();
+        const refresh=page.getByRole('button',{name:'Actualizar ahora'});
+        async function automaticRefresh(){
+            const refreshed=page.waitForResponse(response=>new URL(response.url()).pathname==='/tablero');
+            await page.clock.fastForward(31000);
+            await refreshed;
+            await expect(refresh).toBeEnabled();
+        }
+        if(width===1280) await automaticRefresh();
+        await refresh.click();
+        await expect(refresh).toBeEnabled();
+        expect(requests).toHaveLength(0);
+        await toggle.click();
+        await expect(comparison.getByRole('alert')).toContainText('No se pudo cargar');
+        await comparison.getByRole('button',{name:'Reintentar'}).click();
+        await expect(comparison.getByRole('heading',{name:'Estadísticas de microredes'})).toBeVisible();
+        expect(requests).toEqual(Array(2).fill({modo:'microredes',periodo:'2'}));
+        expect((await comparison.boundingBox()).width).toBe((await overview.boundingBox()).width);
         await page.getByRole('button',{name:'Establecimientos',exact:true}).click();
         await expect(page.getByRole('heading',{name:'Estadísticas de establecimientos'})).toBeVisible();
+        await expect(comparison.getByRole('heading',{name:'00002630 · CURAHUASI'})).toBeVisible();
+        expect(requests[2]).toEqual({modo:'establecimientos',periodo:'2'});
+        await comparison.getByRole('button',{name:'Preguntas',exact:true}).click();
+        await comparison.getByText('Ver las 22 preguntas').click();
+        await expect(comparison.locator('.comparison-cell')).toHaveCount(22);
+        expect(requests).toHaveLength(3);
+        await refresh.click();
+        await expect.poll(()=>requests.length).toBe(4);
+        await expect(comparison.locator('.territory-details')).toHaveAttribute('open','');
+        await page.locator('#digitador').click();
+        await page.getByRole('option').last().click();
+        await expect(comparison.locator('.territory-count')).toHaveText('3 encuestas');
+        expect(requests[4]).toEqual({modo:'establecimientos',periodo:'2',digitador:'67'});
         await page.getByRole('button',{name:'Descargar Excel'}).click();
         await expect(page.getByRole('menuitem',{name:'Comparación de establecimientos'})).toBeVisible();
         await page.keyboard.press('Escape');
+        await toggle.click();
+        await expect(comparison.locator('.comparison-results')).toHaveCount(0);
+        await page.locator('#digitador').click();
+        await page.getByRole('option').first().click();
+        await expect(page).toHaveURL('http://127.0.0.1:5198/tablero?periodo=2');
+        await refresh.click();
+        await expect(refresh).toBeEnabled();
+        expect(requests).toHaveLength(5);
         await page.getByRole('tab',{name:'Variables de control'}).click();
         const variables=page.getByRole('tab',{name:'Variables de control'});
         const panel=page.getByRole('tabpanel');
@@ -296,7 +346,19 @@ try {
             await tab.click();
             expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
         }
-        console.log('PASS dashboard navigation and filters '+width);
+        expect(requests).toHaveLength(5);
+        if(width===1280){
+            await page.getByRole('tab',{name:'Reportes'}).click();
+            await toggle.click();
+            await expect(comparison.locator('.territory-card')).toHaveCount(1);
+            await automaticRefresh();
+            await expect.poll(()=>requests.length).toBe(7);
+            expect(requests[6]).toEqual({modo:'establecimientos',periodo:'todos'});
+            await variables.click();
+            await automaticRefresh();
+            expect(requests).toHaveLength(7);
+        }
+        console.log('PASS dashboard navigation, filters and on-demand comparisons '+width);
         await page.close();
     }
 } finally {

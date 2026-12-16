@@ -455,6 +455,20 @@
 .territory-disclosure>summary svg:last-child{margin-left:auto}
 .territory-disclosure[open]>summary svg:last-child{transform:rotate(180deg)}
 .territory-disclosure>.comparison-view-switch{width:fit-content;max-width:100%}
+.territory-message {
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    flex-wrap:wrap;
+    gap:12px;
+    background:var(--admin-purple-soft);
+    color:var(--admin-purple);
+    padding:18px 12px;
+    margin:12px 0 18px;
+    border-radius:10px;
+    font-size:var(--type-sm);
+}
+.territory-message[role=alert] { background:#fceef0; color:#a82d40 }
 .publication-form .official-toggle{display:flex;align-items:flex-start;gap:10px;margin:16px 0;cursor:pointer}
 .publication-form .official-toggle input[type=checkbox]{width:18px;height:18px;min-height:0;flex:none;margin:2px 0;accent-color:#7650a9}
 .official-toggle small{display:block;font-weight:500;color:#6e6379;margin-top:3px}

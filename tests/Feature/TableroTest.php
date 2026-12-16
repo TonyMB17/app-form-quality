@@ -43,12 +43,61 @@ class TableroTest extends TestCase
             ->has('datos_generales.cuentas', 1)->where('datos_generales.cuentas.0.encuestas', 2)->where('datos_generales.cuentas.0.realizadas', 2)->where('datos_generales.cuentas.0.meta', 5)
             ->where('datos_generales.periodo_meta.id', $this->periodo)->where('datos_generales.microredes.0.total', 2)
             ->where('datos_generales.distribuciones.sexo', fn ($rows) => $rows->pluck('total', 'nombre')->get('Sin dato') === 2)
-            ->has('comparacion', 1)->where('comparacion.0.encuestas', 2)->has('comparacion.0.items', 22)->where('comparacion.0.items.0.validos', 2)->where('comparacion.0.items.0.satisfechos', 2)->where('comparacion.0.items.2.satisfechos', 0)->where('comparacion.0.items.3.validos', 0)
+            ->missing('comparacion')
             ->where('encuestas.total', 2)->has('catalogo', 1)->where('items.0.satisfechos', 2)->where('items.1.satisfechos', 2)->where('items.2.satisfechos', 0)
             ->where('items.3.no_aplica', 2)->where('items.4.incompletos', 2)->where('dimensiones.0.validos', 6)->where('dimensiones.1.validos', 0));
         $this->get('/tablero')->assertInertia(fn (AssertableInertia $p) => $p->missing('filtros.version')->where('resumen.encuestas', 2));
+        $this->getJson('/tablero/comparacion?modo=establecimientos')->assertOk()
+            ->assertJsonCount(1, 'comparacion')->assertJsonPath('comparacion.0.id', $own)
+            ->assertJsonPath('comparacion.0.encuestas', 2)->assertJsonCount(22, 'comparacion.0.items')
+            ->assertJsonPath('comparacion.0.items.0.validos', 2)->assertJsonPath('comparacion.0.items.0.satisfechos', 2)
+            ->assertJsonPath('comparacion.0.items.2.satisfechos', 0)->assertJsonPath('comparacion.0.items.3.validos', 0);
         $other = DB::table('establecimientos')->where('id', '!=', $own)->value('id');
         $this->get('/tablero?eess='.$other)->assertSessionHasErrors('eess');
+    }
+
+    public function test_comparison_queries_only_run_on_request_and_are_scoped_to_authorized_facilities(): void
+    {
+        $user = User::sole();
+        $own = $user->establecimiento_id;
+        [$second, $empty, $outside] = DB::table('establecimientos')->where('id', '!=', $own)->limit(3)->pluck('id')->all();
+        DB::table('establecimientos')->whereIn('id', [$own, $second, $outside])->update(['microred' => 'CENTRO']);
+        DB::table('establecimientos')->where('id', $empty)->update(['microred' => 'NORTE']);
+        $this->survey($own, 1);
+        $otherSurvey = $this->survey($second, 1);
+        DB::table('respuestas')->where('encuesta_id', $otherSurvey)->where('item', 1)->update(['percepcion' => '1']);
+        $this->survey($outside, 1);
+
+        $url = '/tablero/comparacion?modo=';
+        $this->getJson($url.'microredes')->assertForbidden();
+        $user->role = 'administrador';
+        $user->save();
+        $this->actingAs($user);
+        $this->getJson($url.'establecimientos')->assertForbidden();
+        foreach ([$own, $second, $empty] as $id) {
+            DB::table('administrador_establecimiento')->insert(['user_id' => $user->id, 'establecimiento_id' => $id]);
+        }
+        $this->getJson($url.'invalido')->assertUnprocessable();
+        $this->getJson($url.'microredes&eess='.$outside)->assertUnprocessable();
+        $this->getJson($url.'establecimientos&digitador=99999')->assertUnprocessable();
+
+        DB::enableQueryLog();
+        $territoryQueries = fn () => collect(DB::getQueryLog())->pluck('query')->filter(fn ($sql) => str_contains($sql, 'territorio'));
+        $this->get('/tablero')->assertInertia(fn (AssertableInertia $p) => $p->missing('comparacion')->where('resumen.encuestas', 2));
+        $download = $this->get('/tablero/excel?seccion=general')->assertOk();
+        unlink($download->baseResponse->getFile()->getPathname());
+        $this->assertCount(0, $territoryQueries());
+
+        $this->getJson($url.'microredes')->assertOk()->assertJsonCount(2, 'comparacion')
+            ->assertJsonPath('comparacion.0.nombre', 'CENTRO')->assertJsonPath('comparacion.0.encuestas', 2)
+            ->assertJsonPath('comparacion.0.items.0.validos', 2)->assertJsonPath('comparacion.0.items.0.satisfechos', 1)
+            ->assertJsonPath('comparacion.1.nombre', 'NORTE')->assertJsonPath('comparacion.1.encuestas', 0)
+            ->assertJsonPath('comparacion.1.items.0.validos', 0)->assertJsonMissingPath('resumen');
+        $this->assertCount(2, $territoryQueries());
+        DB::disableQueryLog();
+        $this->getJson($url.'establecimientos&microred=CENTRO')->assertOk()->assertJsonCount(2, 'comparacion');
+        $this->getJson($url.'microredes&eess='.$second)->assertOk()->assertJsonCount(1, 'comparacion')
+            ->assertJsonPath('comparacion.0.encuestas', 1)->assertJsonPath('comparacion.0.items.0.satisfechos', 0);
     }
 
     public function test_profile_distributions_include_zero_counts_and_count_each_filtered_survey_once(): void
@@ -186,11 +235,14 @@ class TableroTest extends TestCase
         $this->actingAs(User::where('role', 'administrador')->sole());
         $this->get('/tablero')->assertInertia(fn (AssertableInertia $p) => $p
             ->where('filtros.periodo', (string) $official)->where('resumen.encuestas', 1)
-            ->where('buen_trato.validos', 2)->where('comparacion.0.encuestas', 1)
+            ->where('buen_trato.validos', 2)->missing('comparacion')
             ->where('datos_generales.periodo_meta.id', $official)->where('datos_generales.cuentas.0.realizadas', 1)
             ->where('datos_generales.microredes.0.total', 1)->where('encuestas.total', 1));
+        $this->getJson('/tablero/comparacion?modo=microredes')->assertOk()->assertJsonPath('comparacion.0.encuestas', 1);
         $query = http_build_query(['periodo' => $this->periodo, 'eess' => $own, 'digitador' => $user->id,
             'microred' => DB::table('establecimientos')->where('id', $own)->value('microred')]);
+        $this->getJson('/tablero/comparacion?modo=establecimientos&'.$query)->assertOk()
+            ->assertJsonPath('comparacion.0.encuestas', 2)->assertJsonPath('comparacion.0.items.0.validos', 2);
         $this->get('/tablero?'.$query)->assertInertia(fn (AssertableInertia $p) => $p
             ->where('resumen.encuestas', 2)->where('datos_generales.cuentas.0.realizadas', 2)
             ->where('items.0.validos', 2)->where('dimensiones.0.validos', 6)->where('buen_trato.validos', 4));
@@ -306,7 +358,9 @@ class TableroTest extends TestCase
         $user->role = 'administrador'; $user->save();
         $this->actingAs($user)->get('/tablero')->assertForbidden();
         DB::table('administrador_establecimiento')->insert(['user_id' => $user->id, 'establecimiento_id' => $allowed]);
-        $this->get('/tablero')->assertInertia(fn (AssertableInertia $p) => $p->where('resumen.encuestas', 1)->has('catalogo', 1)->has('comparacion', 1)->where('comparacion.0.id', $allowed));
+        $this->get('/tablero')->assertInertia(fn (AssertableInertia $p) => $p->where('resumen.encuestas', 1)->has('catalogo', 1)->missing('comparacion'));
+        $this->getJson('/tablero/comparacion?modo=establecimientos')->assertOk()
+            ->assertJsonCount(1, 'comparacion')->assertJsonPath('comparacion.0.id', $allowed);
         $this->get('/encuestas')->assertInertia(fn (AssertableInertia $p) => $p->component('Encuestas/Lista', false)->where('es_admin', true)->where('eess', null)->where('encuestas.total', 1));
         $this->get('/encuestas/'.$id)->assertOk();
         $this->get('/encuestas/'.$outside)->assertNotFound();

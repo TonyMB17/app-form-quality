@@ -85,6 +85,10 @@ Exportar todas las filas autorizadas, no solo las tarjetas visibles o la página
 
 ## Implementación
 
+El tablero omite la comparación territorial en la carga inicial. Al desplegar la sección en Reportes, el navegador consulta `GET /tablero/comparacion` con `modo=microredes` o `modo=establecimientos` y los filtros globales. La consulta valida el ámbito de la cuenta administradora y devuelve los conteos de las 22 preguntas para el nivel solicitado. Las dimensiones se calculan con estos mismos conteos. Solo se actualiza la comparación mientras está abierta en la pestaña activa.
+
+El Excel solicita los datos directamente al servidor. Las descargas de una sola sección territorial agregan por el nivel solicitado. El informe completo reutiliza los conteos por establecimiento para obtener los de microred. Las demás descargas omiten esas consultas.
+
 La lista paginada se omite al generar el archivo.
 
 Obtener todos los datos de cada archivo con una lectura consistente. Calcular al solicitar la descarga: si entran encuestas después de la última actualización visible, el archivo puede ser más reciente; registrar su fecha de corte.
