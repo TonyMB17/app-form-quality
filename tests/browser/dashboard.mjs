@@ -33,12 +33,25 @@ function report(encuestas) {
         buen_trato:group([1,3,9,10,17,22])};
 }
 const periodos = [{id:2, nombre:'Noviembre', oficial:true}, {id:1, nombre:'Capacitación', oficial:false}];
+const buckets = counts=>Object.entries(counts).map(([nombre,total])=>({nombre,total}));
+const profile = {
+    cuentas:[], periodo_meta:periodos[0],
+    distribuciones:{
+        condicion:buckets({Usuario:8,'Acompañante':2}),
+        sexo:buckets({Masculino:4,Femenino:6}),
+        paciente:buckets({Nuevo:3,Continuador:7}),
+        seguro:buckets({SIS:9,Ninguno:0,Otro:1}),
+        estudios:buckets({Analfabeto:1,Primaria:2,Secundaria:4,'Superior técnico':2,'Superior universitario':1}),
+        personal:buckets({'Médico':5,Obstetra:1,Enfermera:2,'Psicólogo':0,'Odontólogo':1,Otros:0,'Sin dato':1}),
+    },
+    microredes:buckets({ABANCAY:3,CURAHUASI:7}),
+};
 const props = {
     errors:{}, filtros:{periodo:'2'}, periodos, periodo_seleccionado:'Noviembre',
     catalogo:[{id:1,nombre:'CURAHUASI',microred:'CURAHUASI',codigo_renipress:'00002630'}],
     digitadores:[{id:67,nombre:'Prueba',establecimiento:'CURAHUASI'}],
     ...report(10),
-    datos_generales:{cuentas:[], distribuciones:{sexo:[{nombre:'Femenino',total:1}]}, microredes:[], periodo_meta:periodos[0]},
+    datos_generales:profile,
     comparacion:[], encuestas:{data:[],total:0,current_page:1,last_page:1}, actualizado:'12:00',
 };
 const manifest=JSON.parse(readFileSync('public/build/manifest.json','utf8'));
@@ -54,7 +67,10 @@ const server=createServer((req,res)=>{
     const page = { component:'Tablero', url:url.pathname+url.search, props:{...props}, version:'test' };
     if(req.headers['x-inertia']){
         page.props.filtros=Object.fromEntries(url.searchParams);
-        if(page.props.filtros.periodo==='1') Object.assign(page.props,report(0));
+        if(page.props.filtros.periodo==='1') {
+            Object.assign(page.props,report(0));
+            page.props.datos_generales={...profile, distribuciones:{}, microredes:[]};
+        }
         page.props.periodo_seleccionado=periodos.find(p=>String(p.id)===page.props.filtros.periodo)?.nombre ?? null;
         res.setHeader('X-Inertia','true');
         res.setHeader('Content-Type','application/json');
@@ -116,8 +132,34 @@ try {
         await expect(page.getByRole('menuitem',{name:'Comparación de establecimientos'})).toBeVisible();
         await page.keyboard.press('Escape');
         await page.getByRole('tab',{name:'Variables de control'}).click();
-        await expect(page.getByText('Femenino')).toBeVisible();
-        await page.keyboard.press('ArrowRight');
+        const variables=page.getByRole('tab',{name:'Variables de control'});
+        const panel=page.getByRole('tabpanel');
+        await expect(panel.getByRole('heading',{name:'Perfil de las personas encuestadas'})).toBeVisible();
+        await expect(panel.locator('.profile-sample')).toContainText('10 encuestas');
+        await expect(panel.getByRole('article')).toHaveCount(6);
+        const sex=panel.getByRole('article',{name:'Sexo'});
+        await expect(sex.getByRole('listitem').last()).toContainText(/Femenino.*6 encuestas.*60\.0 %/);
+        await expect(sex.locator('.profile-stack span').last()).toHaveAttribute('style',/width: 60%/);
+        await expect(panel.getByText('Ninguno',{exact:true}).locator('..')).toContainText('0.0 %');
+        await expect(panel.getByText('Sin dato',{exact:true}).locator('..')).toContainText('10.0 %');
+        const network=panel.locator('.profile-networks summary');
+        if(width<500) await network.tap();
+        else await network.press('Enter');
+        const distribution=panel.locator('.profile-networks li');
+        await expect(distribution.first()).toContainText(/CURAHUASI.*70\.0 %/);
+        await expect(distribution.last()).toContainText(/ABANCAY.*30\.0 %/);
+        expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+        const extraWidth={1280:1440,820:1024,390:768,360:320}[width];
+        await page.setViewportSize({width:extraWidth,height:850});
+        expect(await page.locator('.survey-profile').evaluate(el=>el.scrollWidth<=el.clientWidth && el.getBoundingClientRect().right<=innerWidth)).toBe(true);
+        if(process.env.REPORT_PREVIEW) {
+            await page.locator('.survey-profile').evaluate(el=>el.scrollIntoView());
+            await page.screenshot({animations:'disabled',path:process.env.REPORT_PREVIEW+extraWidth+'-profile.png'});
+        }
+        await page.setViewportSize({width,height:850});
+        await network.click();
+        await expect(distribution.first()).toBeHidden();
+        await variables.press('ArrowRight');
         await expect(page.getByRole('tabpanel').locator('.question-group-row')).toHaveCount(22);
         await page.getByRole('tab',{name:'Buen trato'}).click();
         await expect(page.getByRole('tabpanel').locator('.question-group-row')).toHaveCount(6);
@@ -126,6 +168,9 @@ try {
         await page.getByRole('option',{name:'Capacitación'}).click();
         await expect(page.locator('#periodo')).toHaveValue('Capacitación');
         await expect(page.getByRole('tab',{name:'Buen trato'})).toHaveAttribute('aria-selected','true');
+        await variables.click();
+        await expect(panel.getByRole('status')).toContainText('No hay encuestas');
+        await expect(panel.locator('.profile-stack,.profile-meter')).toHaveCount(0);
         await page.getByRole('tab',{name:'Reportes'}).click();
         await expect(overview.getByRole('status')).toContainText('No hay encuestas');
         await expect(overview.locator('.report-kpis strong')).toHaveText(['0','0','—','—']);

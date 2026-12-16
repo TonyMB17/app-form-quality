@@ -88,7 +88,8 @@ class ResultsData
         ];
         $demographics = [];
         foreach ($demographicLabels as $field => $labels) {
-            $buckets = [];
+            // Keep the same categories and order across filters, including zero counts.
+            $buckets = $total ? array_fill_keys($labels, 0) : [];
             $countsByValue = (clone $q)->select("e.{$field} as valor")->selectRaw('COUNT(*) as total')->groupBy("e.{$field}")->get();
             foreach ($countsByValue as $row) {
                 $label = $labels[(int) $row->valor - 1] ?? 'Sin dato';

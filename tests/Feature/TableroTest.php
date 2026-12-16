@@ -41,12 +41,34 @@ class TableroTest extends TestCase
         $this->get('/tablero')->assertInertia(fn (AssertableInertia $p) => $p->component('Tablero', false)
             ->where('resumen.encuestas', 2)->where('resumen.establecimientos', 1)->where('resumen.validos', 6)->where('resumen.satisfechos', 4)->where('resumen.excluidos', 38)
             ->has('datos_generales.cuentas', 1)->where('datos_generales.cuentas.0.encuestas', 2)->where('datos_generales.cuentas.0.realizadas', 2)->where('datos_generales.cuentas.0.meta', 5)
-            ->where('datos_generales.periodo_meta.id', $this->periodo)->where('datos_generales.microredes.0.total', 2)->where('datos_generales.distribuciones.sexo.0.total', 2)->has('comparacion', 1)->where('comparacion.0.encuestas', 2)->has('comparacion.0.items', 22)->where('comparacion.0.items.0.validos', 2)->where('comparacion.0.items.0.satisfechos', 2)->where('comparacion.0.items.2.satisfechos', 0)->where('comparacion.0.items.3.validos', 0)
+            ->where('datos_generales.periodo_meta.id', $this->periodo)->where('datos_generales.microredes.0.total', 2)
+            ->where('datos_generales.distribuciones.sexo', fn ($rows) => $rows->pluck('total', 'nombre')->get('Sin dato') === 2)
+            ->has('comparacion', 1)->where('comparacion.0.encuestas', 2)->has('comparacion.0.items', 22)->where('comparacion.0.items.0.validos', 2)->where('comparacion.0.items.0.satisfechos', 2)->where('comparacion.0.items.2.satisfechos', 0)->where('comparacion.0.items.3.validos', 0)
             ->where('encuestas.total', 2)->has('catalogo', 1)->where('items.0.satisfechos', 2)->where('items.1.satisfechos', 2)->where('items.2.satisfechos', 0)
             ->where('items.3.no_aplica', 2)->where('items.4.incompletos', 2)->where('dimensiones.0.validos', 6)->where('dimensiones.1.validos', 0));
         $this->get('/tablero')->assertInertia(fn (AssertableInertia $p) => $p->missing('filtros.version')->where('resumen.encuestas', 2));
         $other = DB::table('establecimientos')->where('id', '!=', $own)->value('id');
         $this->get('/tablero?eess='.$other)->assertSessionHasErrors('eess');
+    }
+
+    public function test_profile_distributions_include_zero_counts_and_count_each_filtered_survey_once(): void
+    {
+        $user = User::sole();
+        $own = $user->establecimiento_id;
+        $first = $this->survey($own, 1);
+        $second = $this->survey($own, 2);
+        DB::table('encuestas')->where('id', $first)->update(['condicion'=>2, 'sexo'=>2, 'estudios'=>5, 'seguro'=>3, 'paciente'=>2, 'personal'=>6]);
+        DB::table('encuestas')->where('id', $second)->update(['condicion'=>1, 'sexo'=>2, 'estudios'=>5, 'seguro'=>1, 'paciente'=>2, 'personal'=>null]);
+        $this->survey(DB::table('establecimientos')->where('id', '!=', $own)->value('id'), 1);
+        $this->artisan('piloto:administrador', ['--eess' => [DB::table('establecimientos')->where('id', $own)->value('codigo_renipress')]])->assertSuccessful();
+        $this->actingAs(User::where('role', 'administrador')->sole());
+        $this->get('/tablero?digitador='.$user->id)->assertInertia(fn (AssertableInertia $p) => $p
+            ->where('resumen.encuestas', 2)
+            ->has('datos_generales.distribuciones', 6)
+            ->where('datos_generales.distribuciones', fn ($groups) => $groups->every(fn ($rows) => collect($rows)->sum('total') === 2))
+            ->where('datos_generales.distribuciones.sexo', fn ($rows) => $rows->pluck('total', 'nombre')->all() === ['Masculino'=>0, 'Femenino'=>2])
+            ->where('datos_generales.distribuciones.seguro', fn ($rows) => $rows->pluck('total', 'nombre')->all() === ['SIS'=>1, 'Ninguno'=>0, 'Otro'=>1])
+            ->where('datos_generales.distribuciones.personal', fn ($rows) => $rows->pluck('total', 'nombre')->get('Sin dato') === 1));
     }
 
     public function test_dashboard_filter_scopes_surveys_to_an_authorized_digitador(): void
@@ -196,6 +218,12 @@ class TableroTest extends TestCase
             try {
                 $book = \PhpOffice\PhpSpreadsheet\IOFactory::load($path);
                 $this->assertSame(['Resumen', $sheet], $book->getSheetNames());
+                if ($section === 'variables') {
+                    $rows = collect($book->getSheetByName($sheet)->toArray(null, true, false))->where(0, 'Sexo');
+                    $this->assertSame([0, 0, 2], $rows->pluck(2)->all());
+                    $this->assertSame([2, 2, 2], $rows->pluck(3)->all());
+                    $this->assertEquals([0, 0, 1], $rows->pluck(4)->all());
+                }
                 $book->disconnectWorksheets();
             } finally {
                 unlink($path);
