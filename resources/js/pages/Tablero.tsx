@@ -4,19 +4,13 @@ import QuestionCode from '../components/QuestionCode';
 import SearchableFilter from '../components/SearchableFilter';
 import RespondentStats, { GoalProgress, type RespondentData } from '../components/RespondentStats';
 import ResultsComparison, { type ComparisonRow } from '../components/ResultsComparison';
-import ResultsOverview, { StatusBadge } from '../components/ResultsOverview';
+import ResultsOverview, { StatusBadge, type Totales, type Grupo, type ReportData } from '../components/ResultsOverview';
 import { AdminPageHeader, AppHeader, Pagination } from '../components/Interface';
 import { Head, Link, router } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
-type Totales = {
-    validos: number; satisfechos: number; insatisfechos: number;
-    satisfaccion: number | null; insatisfaccion: number | null;
-    estado: 'Sin datos válidos' | 'Por mejorar' | 'En proceso' | 'Aceptable';
-};
-type Grupo = Totales & { preguntas: number[]; excluidos: number };
 const resultados = ['periodos', 'periodo_seleccionado', 'filtros', 'digitadores', 'catalogo', 'resumen', 'dimensiones', 'items', 'buen_trato', 'encuestas', 'actualizado', 'comparacion', 'datos_generales'];
 type Filtros = { periodo: string; microred?: string; eess?: string | number; digitador?: string | number };
-type Props = {
+type Props = ReportData & {
     datos_generales: RespondentData;
     comparacion: ComparisonRow[];
     filtros: Filtros;
@@ -24,10 +18,7 @@ type Props = {
     periodo_seleccionado: string | null;
     catalogo: { id: number; nombre: string; codigo_renipress: string; microred: string }[];
     digitadores: { id: number; nombre: string; establecimiento: string }[];
-    resumen: Totales & { encuestas: number; establecimientos: number; excluidos: number };
-    dimensiones: (Grupo & { nombre: string })[];
     buen_trato: Grupo;
-    items: (Totales & { numero: number; dimension: string; expectativa: string | null; percepcion: string | null; sin_respuesta: number; no_aplica: number; incompletos: number })[];
     encuestas: { data: { id: number; numero: number; fecha: string; establecimiento: string }[]; total: number; current_page: number; last_page: number; next_page_url: string | null; prev_page_url: string | null };
     actualizado: string; es_digitador: boolean;
 };
@@ -125,8 +116,7 @@ export default function Tablero(p: Props) {
             {tab === key && (key === 'matriz' || key === 'buen_trato') &&
                 <QuestionGroups data={p} goodCare={key === 'buen_trato'} />}
             {tab === key && key === 'general' && <>
-        <ResultsOverview resumen={p.resumen} dimensiones={p.dimensiones} />
-        <section><h2>Resultados por pregunta</h2><p>Los conteos de No aplica, Sin respuesta e incompletos pueden coincidir en un mismo par; no deben sumarse entre sí. Pulsa una pregunta para consultar sus enunciados.</p><div className="table-wrap"><table><thead><tr><th>Pregunta</th><th>Válidos</th><th>Satisfechos</th><th>Insatisfechos</th><th>Satisfacción</th><th>Semáforo de insatisfacción</th><th>No aplica</th><th>Sin respuesta</th><th>Incompletos</th></tr></thead><tbody>{p.items.map(i => <tr key={i.numero}><th><QuestionCode question={i} /></th><td>{i.validos}</td><td>{i.satisfechos}</td><td>{i.validos - i.satisfechos}</td><td>{porcentaje(i)}</td><td><StatusBadge totals={i} /></td><td>{i.no_aplica}</td><td>{i.sin_respuesta}</td><td>{i.incompletos}</td></tr>)}</tbody></table></div></section>
+                <ResultsOverview resumen={p.resumen} dimensiones={p.dimensiones} items={p.items} />
         <details className="territory-disclosure" open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}>
             <summary><Map size={18} aria-hidden="true" /> Comparación territorial <ChevronDown size={18} aria-hidden="true" /></summary>
             {expanded && <>

@@ -1,28 +1,137 @@
+import { Building2, ChevronDown, ClipboardCheck, ThumbsDown, ThumbsUp } from 'lucide-react';
+import QuestionCode, { type Question } from './QuestionCode';
+
 type Totals = { validos: number; satisfechos: number };
+export type Totales = Totals & {
+    insatisfechos: number;
+    satisfaccion: number | null;
+    insatisfaccion: number | null;
+    estado: 'Sin datos válidos' | 'Por mejorar' | 'En proceso' | 'Aceptable';
+};
+export type Grupo = Totales & { preguntas: number[]; excluidos: number };
+type ReportItem = Totales & Question & {
+    dimension: string;
+    sin_respuesta: number;
+    no_aplica: number;
+    incompletos: number;
+};
+export type ReportData = {
+    resumen: Totales & { encuestas: number; establecimientos: number; excluidos: number };
+    dimensiones: (Grupo & { nombre: string })[];
+    items: ReportItem[];
+};
+
 export function resultStatus(t: Totals) {
     if (!t.validos) return { tone: 'neutral', label: 'Sin datos válidos' };
     const value = 100 * (t.validos - t.satisfechos) / t.validos;
     return value > 60 ? { tone: 'danger', label: 'Por mejorar' } : value >= 40 ? { tone: 'warning', label: 'En proceso' } : { tone: 'success', label: 'Aceptable' };
 }
-const percent = (value: number, total: number) => total ? `${(100 * value / total).toFixed(1)} %` : '—';
+
 export function StatusBadge({ totals }: { totals: Totals }) {
     const status = resultStatus(totals);
     return <span className={`result-badge ${status.tone}`}><span aria-hidden="true">●</span> {status.label}</span>;
 }
-function Donut({ value, total, label, color }: { value: number; total: number; label: string; color: string }) {
-    const amount = total ? 100 * value / total : 0;
-    return <div className="result-donut"><svg viewBox="0 0 120 120" role="img" aria-label={`${label}: ${percent(value, total)}; ${value} de ${total} pares`}><circle cx="60" cy="60" r="48" fill="none" stroke="#ede9f0" strokeWidth="12" /><circle cx="60" cy="60" r="48" fill="none" stroke={color} strokeWidth="12" pathLength="100" strokeDasharray={`${amount} ${100 - amount}`} transform="rotate(-90 60 60)" /></svg><div><strong>{percent(value, total)}</strong><span>{label}</span></div></div>;
+
+const percent = (rate: number | null) => rate === null ? '—' : `${(rate * 100).toFixed(1)} %`;
+const count = new Intl.NumberFormat('es-PE').format;
+
+function SatisfactionBar({ totals: t }: { totals: Totales }) {
+    if (t.satisfaccion === null) return <span className="report-empty-bar">Sin pares válidos</span>;
+
+    const positive = percent(t.satisfaccion);
+    const negative = percent(t.insatisfaccion);
+    return <span className="report-chart" role="img"
+        aria-label={`Satisfacción ${positive} (${t.satisfechos} pares). Insatisfacción ${negative} (${t.insatisfechos} pares).`}>
+        <span className="report-positive">{positive} <small>({count(t.satisfechos)})</small></span>
+        <span className="report-negative">{negative} <small>({count(t.insatisfechos)})</small></span>
+        <span className="report-track"><span style={{ width: `${100 * t.satisfaccion}%` }} /></span>
+    </span>;
 }
-export default function ResultsOverview({ resumen: r, dimensiones }: { resumen: Totals & { encuestas: number; establecimientos: number }; dimensiones: (Totals & { nombre: string })[] }) {
-    return <>
-        <section className="results-overview" aria-labelledby="general-title">
-            <div className="results-heading"><div><p className="eyebrow">Vista general</p><h2 id="general-title">Resultados generales</h2><p>Resumen de todas las encuestas que coinciden con los filtros.</p></div></div>
-            <div className="results-summary-grid">
-                <div className="results-kpis"><article><span>Encuestas enviadas</span><strong>{r.encuestas}</strong><small>Registros incluidos en el análisis</small></article><article><span>Establecimientos con encuestas</span><strong>{r.establecimientos}</strong><small>Dentro del ámbito seleccionado</small></article></div>
-                <div className="results-charts"><article className="chart-card"><h3>Satisfacción general</h3><p>La percepción alcanza o supera la expectativa.</p><Donut value={r.satisfechos} total={r.validos} label="Satisfacción" color="#278160" /><div className="chart-legend"><span><i className="legend-green" />Respuestas satisfechas <b>{r.satisfechos}</b></span></div><p className="chart-footnote">Base: {r.validos} pares válidos de expectativa y percepción.</p></article></div>
-            </div>
-            {!r.validos && <p className="notice">No hay pares válidos para calcular porcentajes. Ajusta los filtros o registra encuestas con respuestas numéricas.</p>}
+
+function QuestionResult({ item }: { item: ReportItem }) {
+    return <li className="report-question">
+        <div className="report-prompt">
+            <QuestionCode question={item} />
+            <span>{item.percepcion ?? item.expectativa}</span>
+        </div>
+        <SatisfactionBar totals={item} />
+        <StatusBadge totals={item} />
+        <div className="report-counts">
+            <strong>Válidos {count(item.validos)}</strong>
+            <span>No aplica {count(item.no_aplica)}</span>
+            <span>Sin respuesta {count(item.sin_respuesta)}</span>
+            <span>Incompletos {count(item.incompletos)}</span>
+        </div>
+    </li>;
+}
+
+export default function ResultsOverview({ resumen: r, dimensiones, items }: ReportData) {
+    return <div className="report-overview">
+        <section aria-label="Resultados generales" className="report-kpis">
+            <article>
+                <span><ClipboardCheck aria-hidden="true" /> Encuestas realizadas</span>
+                <strong>{count(r.encuestas)}</strong>
+            </article>
+            <article>
+                <span><Building2 aria-hidden="true" /> Establecimientos participantes</span>
+                <strong>{count(r.establecimientos)}</strong>
+            </article>
+            <article className="report-positive">
+                <span><ThumbsUp aria-hidden="true" /> Satisfacción</span>
+                <strong>{percent(r.satisfaccion)}</strong>
+            </article>
+            <article className="report-negative">
+                <span><ThumbsDown aria-hidden="true" /> Insatisfacción</span>
+                <strong>{percent(r.insatisfaccion)}</strong>
+            </article>
         </section>
-        <section aria-labelledby="dimensions-title"><div className="results-heading"><div><p className="eyebrow">Áreas de atención</p><h2 id="dimensions-title">Resultados por dimensión</h2><p>Compara la insatisfacción para identificar dónde concentrar las mejoras.</p></div></div><div className="dimension-cards">{dimensiones.map(d => <article className={`dimension-card ${resultStatus(d).tone}`} key={d.nombre}><h3>{d.nombre}</h3><StatusBadge totals={d} /><strong className="dimension-value">{percent(d.validos - d.satisfechos, d.validos)}</strong><p>Insatisfacción</p><div className="dimension-track" role="img" aria-label={`${d.nombre}: ${percent(d.validos - d.satisfechos, d.validos)} de insatisfacción`}><span style={{ width: `${d.validos ? 100 * (d.validos - d.satisfechos) / d.validos : 0}%` }} /></div><small>{d.validos - d.satisfechos} insatisfechos de {d.validos} pares válidos</small><div className="dimension-satisfaction">Satisfacción <b>{percent(d.satisfechos, d.validos)}</b></div></article>)}</div></section>
-    </>;
+        <section className="report-dimensions" aria-labelledby="dimensions-title">
+            <div className="report-heading">
+                <div>
+                    <h2 id="dimensions-title">Resultados por dimensión</h2>
+                    <p>Despliega una dimensión para ver sus preguntas. Las cifras entre paréntesis indican la cantidad de pares.</p>
+                </div>
+                <div className="report-legend">
+                    <span className="report-positive">Satisfacción</span>
+                    <span className="report-negative">Insatisfacción</span>
+                </div>
+            </div>
+            {r.validos ? <div className="report-base">
+                <strong>{count(r.validos)} pares válidos</strong>
+                <span>{count(r.satisfechos)} satisfechos</span>
+                <span>{count(r.insatisfechos)} insatisfechos</span>
+                <span>{count(r.excluidos)} excluidos</span>
+            </div> : <p className="report-base" role="status">{r.encuestas
+                ? 'No hay pares válidos para calcular los porcentajes.'
+                : 'No hay encuestas con los filtros seleccionados.'}</p>}
+            {dimensiones.map(d => <details className="report-dimension" key={d.nombre}>
+                <summary>
+                    <span className="report-label">
+                        <strong>{d.nombre}</strong>
+                        <small>{d.preguntas.length} preguntas · {count(d.validos)} pares válidos</small>
+                    </span>
+                    <SatisfactionBar totals={d} />
+                    <StatusBadge totals={d} />
+                    <ChevronDown size={18} aria-hidden="true" />
+                </summary>
+                <div className="report-breakdown">
+                    <div className="report-subtotal">
+                        <strong>{d.nombre} · Detalle por pregunta</strong>
+                        <span>{count(d.validos)} pares válidos · {count(d.excluidos)} excluidos</span>
+                    </div>
+                    <ul>
+                        {items.filter(item => d.preguntas.includes(item.numero)).map(item =>
+                            <QuestionResult key={item.numero} item={item} />)}
+                    </ul>
+                    <p>Selecciona el código para leer la expectativa y la percepción. Un par excluido puede figurar en varias categorías, por lo que sus conteos no se suman.</p>
+                </div>
+            </details>)}
+            <div className="report-key">
+                <strong>Semáforo de insatisfacción</strong>
+                <span className="success">Aceptable · menos del 40 %</span>
+                <span className="warning">En proceso · 40 a 60 %</span>
+                <span className="danger">Por mejorar · más del 60 %</span>
+            </div>
+        </section>
+    </div>;
 }

@@ -2,18 +2,42 @@ import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { chromium, expect } from '@playwright/test';
 
-const totals = { validos: 1, satisfechos: 1, insatisfechos: 0, satisfaccion: 1, insatisfaccion: 0 };
-const items = Array.from({length:22}, (_, i) => ({
-    ...totals, numero: i+1, dimension: 'Fiabilidad', expectativa: 'Expectativa', percepcion: 'Texto de la pregunta '+(i+1),
-}));
+const groups = [
+    ['Fiabilidad', [1,2,3,4,5]],
+    ['Capacidad de respuesta', [6,7,8,9]],
+    ['Seguridad', [10,11,12,13]],
+    ['Empatía', [14,15,16,17,18]],
+    ['Aspectos tangibles', [19,20,21,22]],
+];
+function metrics(validos, satisfechos) {
+    return {validos, satisfechos, insatisfechos:validos-satisfechos,
+        satisfaccion:validos ? satisfechos/validos : null,
+        insatisfaccion:validos ? (validos-satisfechos)/validos : null};
+}
+function report(encuestas) {
+    const items = groups.flatMap(([dimension, numbers])=>numbers.map(numero=>{
+        const valid = numero===5 || numero>=19 ? 0 : numero===6 ? encuestas/2 : encuestas;
+        const satisfied = [10,6,4,0,0,4,7,9,10,2,1,5,3,7,8,7,9,10,0,0,0,0][numero-1];
+        return {...metrics(valid, encuestas ? satisfied : 0), dimension, numero,
+            expectativa:'Expectativa '+numero,
+            percepcion:numero===1 ? '¿Usted fue atendido sin diferencia alguna en relación a otras personas?' : 'Texto de la pregunta '+numero,
+            no_aplica:encuestas-valid, sin_respuesta:0, incompletos:0};
+    }));
+    function aggregate(rows) {
+        const valid = rows.reduce((sum,i)=>sum+i.validos,0);
+        return {...metrics(valid,rows.reduce((sum,i)=>sum+i.satisfechos,0)), excluidos:encuestas*rows.length-valid};
+    }
+    const group = preguntas=>({preguntas,...aggregate(items.filter(i=>preguntas.includes(i.numero)))});
+    return {items, resumen:{...aggregate(items),encuestas,establecimientos:encuestas ? 1 : 0},
+        dimensiones:groups.map(([nombre,numbers])=>({nombre,...group(numbers)})),
+        buen_trato:group([1,3,9,10,17,22])};
+}
 const periodos = [{id:2, nombre:'Noviembre', oficial:true}, {id:1, nombre:'Capacitación', oficial:false}];
 const props = {
     errors:{}, filtros:{periodo:'2'}, periodos, periodo_seleccionado:'Noviembre',
     catalogo:[{id:1,nombre:'CURAHUASI',microred:'CURAHUASI',codigo_renipress:'00002630'}],
     digitadores:[{id:67,nombre:'Prueba',establecimiento:'CURAHUASI'}],
-    resumen:{...totals,encuestas:1,establecimientos:1}, items,
-    dimensiones:[{...totals,nombre:'Fiabilidad',preguntas:items.map(i=>i.numero)}],
-    buen_trato:{...totals,preguntas:[1,3,9,10,17,22]},
+    ...report(10),
     datos_generales:{cuentas:[], distribuciones:{sexo:[{nombre:'Femenino',total:1}]}, microredes:[], periodo_meta:periodos[0]},
     comparacion:[], encuestas:{data:[],total:0,current_page:1,last_page:1}, actualizado:'12:00',
 };
@@ -30,6 +54,7 @@ const server=createServer((req,res)=>{
     const page = { component:'Tablero', url:url.pathname+url.search, props:{...props}, version:'test' };
     if(req.headers['x-inertia']){
         page.props.filtros=Object.fromEntries(url.searchParams);
+        if(page.props.filtros.periodo==='1') Object.assign(page.props,report(0));
         page.props.periodo_seleccionado=periodos.find(p=>String(p.id)===page.props.filtros.periodo)?.nombre ?? null;
         res.setHeader('X-Inertia','true');
         res.setHeader('Content-Type','application/json');
@@ -43,14 +68,48 @@ const server=createServer((req,res)=>{
 await new Promise(resolve=>server.listen(5198,'127.0.0.1',resolve));
 const browser = await chromium.launch(process.env.BROWSER_CHANNEL ? {channel:process.env.BROWSER_CHANNEL} : {});
 try {
-    for(const width of [1280,390]){
-        const page=await browser.newPage({viewport:{width,height:850}});
+    for(const width of [1280,820,390,360]){
+        const page=await browser.newPage({viewport:{width,height:850},hasTouch:width<500});
         page.setDefaultTimeout(6000);
         page.on('pageerror', error=>console.error(error.message));
         await page.goto('http://127.0.0.1:5198/tablero');
         await expect(page.getByRole('tab')).toHaveCount(5);
         await expect(page.getByRole('combobox')).toHaveCount(4);
+        const overview = page.locator('.report-overview');
+        const dimensions = overview.locator('.report-dimension');
+        await expect(dimensions).toHaveCount(5);
+        await expect(overview.locator('.report-kpis strong')).toHaveText(['10','1','61.8 %','38.2 %']);
+        await expect(dimensions.first().locator('summary .report-chart')).toHaveAccessibleName(/50.0 % \(20 pares\).*50.0 % \(20 pares\)/);
+        await expect(dimensions.last().locator('summary .report-empty-bar')).toBeVisible();
+        if(process.env.REPORT_PREVIEW) {
+            await overview.evaluate(element=>element.scrollIntoView());
+            await page.screenshot({path:process.env.REPORT_PREVIEW+width+'.png'});
+        }
+        for(const [index,[name,numbers]] of groups.entries()){
+            const dimension = dimensions.nth(index);
+            const summary = dimension.locator('summary');
+            await expect(summary).toContainText(name);
+            if(width<500) await summary.tap();
+            else await summary.press('Enter');
+            const rows = dimension.locator('.report-question');
+            await expect(rows.first()).toBeVisible();
+            await expect(rows.locator('button')).toHaveText(numbers.map(n=>'P'+String(n).padStart(2,'0')));
+            if(index===0){
+                await expect(rows.locator('.result-badge')).toHaveText([/Aceptable/,/En proceso/,/En proceso/,/Por mejorar/,/Sin datos válidos/]);
+                await expect(rows.last()).toContainText('No aplica 10');
+                if(process.env.REPORT_PREVIEW) await dimension.screenshot({animations:'disabled',path:process.env.REPORT_PREVIEW+width+'-detail.png'});
+                const code=page.getByRole('button',{name:'Ver pregunta P01'});
+                await code.click();
+                await expect(page.getByRole('note')).toContainText('Expectativa 1');
+                await code.press('Escape');
+                await expect(page.getByRole('note')).toHaveCount(0);
+            }
+            expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+            await summary.click();
+            await expect(rows.first()).toBeHidden();
+        }
         await page.getByText('Comparación territorial',{exact:true}).first().click();
+        expect((await page.locator('.territory-disclosure').boundingBox()).width).toBe((await overview.boundingBox()).width);
         await page.getByRole('button',{name:'Establecimientos',exact:true}).click();
         await expect(page.getByRole('heading',{name:'Estadísticas de establecimientos'})).toBeVisible();
         await page.getByRole('button',{name:'Descargar Excel'}).click();
@@ -67,6 +126,10 @@ try {
         await page.getByRole('option',{name:'Capacitación'}).click();
         await expect(page.locator('#periodo')).toHaveValue('Capacitación');
         await expect(page.getByRole('tab',{name:'Buen trato'})).toHaveAttribute('aria-selected','true');
+        await page.getByRole('tab',{name:'Reportes'}).click();
+        await expect(overview.getByRole('status')).toContainText('No hay encuestas');
+        await expect(overview.locator('.report-kpis strong')).toHaveText(['0','0','—','—']);
+        await expect(overview.locator('.report-track')).toHaveCount(0);
         for(const id of ['microred','eess','digitador']){
             await page.locator('#'+id).click();
             await page.getByRole('option').last().click();
