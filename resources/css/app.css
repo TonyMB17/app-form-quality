@@ -479,7 +479,7 @@
 .report-positive { color: #146e50; --series: var(--positive-bar) }
 .report-negative { color: #ad3244; --series: var(--negative-bar) }
 .report-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-bottom:16px }
-.report-kpis article, .report-dimensions {
+.report-kpis article, .report-dimensions, .satisfaction-chart {
     background: white;
     border: 1px solid var(--admin-line);
     border-radius: 14px;
@@ -488,6 +488,14 @@
 .report-kpis span { display:flex; align-items:center; gap:8px; font-size:13px; line-height:1.4; font-weight:700 }
 .report-kpis svg { width:18px; height:18px; flex:none; color:var(--series,var(--purple)) }
 .report-kpis strong { font-size:clamp(24px,2.4vw,32px); letter-spacing:-.04em; line-height:1.2 }
+.satisfaction-chart { min-width:0; padding:var(--report-padding); margin-bottom:16px }
+.satisfaction-chart h2 { margin:0; font-size:var(--type-xl) }
+.satisfaction-chart p { margin:6px 0 14px; color:var(--admin-muted); font-size:13px; line-height:1.5 }
+.dimension-tooltip {
+    display:grid; gap:4px; max-width:min(230px, 65vw); padding:12px 14px;
+    background:white; border:1px solid var(--admin-line); border-radius:10px;
+    box-shadow:0 5px 16px #30283e1a; color:var(--admin-ink); font-size:13px; line-height:1.5;
+}
 .report-heading, .report-subtotal { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px }
 .report-heading { padding:var(--report-padding) var(--report-padding) 14px }
 .report-heading>div:first-child { flex:1 1 460px }

@@ -1,7 +1,8 @@
 import { Building2, ChevronDown, ClipboardCheck, ThumbsDown, ThumbsUp } from 'lucide-react';
 import QuestionCode, { type Question } from './QuestionCode';
+import { percent, resultStatus, type resultLabels, type Totals } from './resultMetrics';
+import SatisfactionChart from './SatisfactionChart';
 
-type Totals = { validos: number; satisfechos: number };
 export type Totales = Totals & {
     insatisfechos: number;
     satisfaccion: number | null;
@@ -21,26 +22,11 @@ export type ReportData = {
     items: ReportItem[];
 };
 
-export const resultLabels = {
-    danger: 'Por mejorar',
-    warning: 'En proceso',
-    success: 'Aceptable',
-    neutral: 'Sin datos válidos',
-} as const;
-
-export function resultStatus(t: Totals) {
-    const scaled = 100 * (t.validos - t.satisfechos);
-    const tone: keyof typeof resultLabels = !t.validos ? 'neutral'
-        : scaled > 60 * t.validos ? 'danger' : scaled >= 40 * t.validos ? 'warning' : 'success';
-    return { tone, label: resultLabels[tone] };
-}
-
 export function StatusBadge({ totals }: { totals: Totals }) {
     const status = resultStatus(totals);
     return <span className={`result-badge ${status.tone}`}><span aria-hidden="true">●</span> {status.label}</span>;
 }
 
-const percent = (rate: number | null) => rate === null ? '—' : `${(rate * 100).toFixed(1)} %`;
 const count = new Intl.NumberFormat('es-PE').format;
 const pairs = (n: number) => n === 1 ? '1 par' : `${count(n)} pares`;
 
@@ -110,6 +96,7 @@ export default function ResultsOverview({ resumen: r, dimensiones, items }: Repo
                 <strong>{percent(r.insatisfaccion)}</strong>
             </article>
         </section>
+        <SatisfactionChart dimensiones={dimensiones} />
         <section className="report-dimensions" aria-labelledby="dimensions-title">
             <div className="report-heading">
                 <div>

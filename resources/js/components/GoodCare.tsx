@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import QuestionCode from './QuestionCode';
 import {
-    resultStatus, SatisfactionBar, SatisfactionLegend, StatusBadge, StatusKey,
+    SatisfactionBar, SatisfactionLegend, StatusBadge, StatusKey,
     type Grupo, type ReportData,
 } from './ResultsOverview';
+import { resultStatus } from './resultMetrics';
 
 type Props = { group: Grupo; items: ReportData['items']; surveys: number };
 const count = new Intl.NumberFormat('es-PE').format;

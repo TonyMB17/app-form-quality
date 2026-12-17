@@ -1,7 +1,8 @@
 import { ChevronDown } from 'lucide-react';
 import QuestionCode, { type Question } from './QuestionCode';
 import { useState, useEffect } from 'react';
-import { resultStatus, StatusBadge } from './ResultsOverview';
+import { StatusBadge } from './ResultsOverview';
+import { percent, resultStatus } from './resultMetrics';
 type Item = { numero: number; dimension: string; validos: number; satisfechos: number };
 type ComparisonRow = { id: number | string; nombre: string; codigo: string | null; microred: string; encuestas: number; items: Item[] };
 type Props = {
@@ -58,7 +59,7 @@ function ComparisonRows({ rows, mode, questions }: Pick<Props, 'mode' | 'questio
     useEffect(() => setLimit(10), [rowIds, mode]);
     const columns = detail === 'dimensiones' ? [...new Set(rows[0]?.items.map(i => i.dimension) ?? [])] : (rows[0]?.items.map(i => `Ítem ${i.numero}`) ?? []);
     const totals = (items: Item[]) => items.reduce((a, i) => ({ validos: a.validos + i.validos, satisfechos: a.satisfechos + i.satisfechos }), { validos: 0, satisfechos: 0 });
-    const rate = (t: ReturnType<typeof totals>) => t.validos ? `${(100 * (t.validos - t.satisfechos) / t.validos).toFixed(1)} %` : '—';
+    const rate = (t: ReturnType<typeof totals>) => percent(t.validos ? (t.validos - t.satisfechos) / t.validos : null);
     return <section><div className="comparison-toolbar"><div className="results-heading"><div><p className="eyebrow">Comparación territorial</p><h2>Estadísticas de {mode}</h2><p>Insatisfacción por dimensión o pregunta. Los porcentajes se ponderan por pares válidos, no se promedian entre establecimientos.</p></div></div>
         <div className="comparison-view-switch" role="group" aria-label="Detalle de la comparación"><button type="button" aria-pressed={detail === 'dimensiones'} onClick={() => setDetail('dimensiones')}>Dimensiones</button><button type="button" aria-pressed={detail === 'preguntas'} onClick={() => setDetail('preguntas')}>Preguntas</button></div></div>
         <div className="comparison-meta"><p className="comparison-key">Insatisfacción: verde &lt;40 % · ámbar 40–60 % · rojo &gt;60 %. Gris: sin pares válidos. Cada tarjeta muestra insatisfechos / válidos.</p>

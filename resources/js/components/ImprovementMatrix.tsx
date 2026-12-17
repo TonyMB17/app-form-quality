@@ -1,7 +1,8 @@
 import { CircleAlert, CircleCheck, CircleDashed, CircleMinus } from 'lucide-react';
 import { useState } from 'react';
 import QuestionCode from './QuestionCode';
-import { resultLabels, resultStatus, StatusBadge, type ReportData, type Totales } from './ResultsOverview';
+import { StatusBadge, type ReportData, type Totales } from './ResultsOverview';
+import { percent, resultLabels, resultStatus } from './resultMetrics';
 
 const levels = [
     { tone: 'danger', range: 'Más del 60 %', icon: CircleAlert },
@@ -11,7 +12,6 @@ const levels = [
 ] as const;
 type Tone = keyof typeof resultLabels;
 const count = new Intl.NumberFormat('es-PE').format;
-const percent = (rate: number | null) => rate === null ? '—' : `${(rate * 100).toFixed(1)} %`;
 
 function MatrixMetrics({ totals: t }: { totals: Totales }) {
     return <>

@@ -105,7 +105,8 @@ try {
     for(const width of [1280,820,390,360]){
         const page=await browser.newPage({viewport:{width,height:850},hasTouch:width<500});
         page.setDefaultTimeout(6000);
-        page.on('pageerror', error=>console.error(error.message));
+        const errors=[];
+        page.on('pageerror', error=>errors.push(error.message));
         const requests=[];
         if(width===1280) await page.clock.install();
         await page.route('**/tablero/comparacion?*', async route=>{
@@ -125,6 +126,26 @@ try {
         const dimensions = overview.locator('.report-dimension');
         await expect(dimensions).toHaveCount(5);
         await expect(overview.locator('.report-kpis strong')).toHaveText(['10','1','61.8 %','38.2 %']);
+        const chart=overview.getByRole('region',{name:'Satisfacción por dimensión'});
+        const bars=chart.locator('.recharts-bar-rectangle');
+        await expect(bars).toHaveCount(4);
+        await expect(chart.locator('svg text').filter({hasText:/[a-z]/i})).toHaveText([
+            'Fiabilidad',/Capacidad de\s*respuesta/,'Seguridad','Empatía',
+        ]);
+        await expect(chart.locator('.recharts-label-list text')).toHaveText(['50.0 %','85.7 %','27.5 %','82.0 %']);
+        const firstBar=await bars.first().boundingBox();
+        const secondBar=await bars.nth(1).boundingBox();
+        expect(secondBar.y).toBeGreaterThan(firstBar.y);
+        expect(secondBar.width / firstBar.width).toBeCloseTo((30 / 35) / 0.5, 1);
+        if(width<500) await bars.nth(1).tap();
+        else await bars.nth(1).hover();
+        const tooltip=chart.getByRole('tooltip');
+        await expect(tooltip).toContainText('Capacidad de respuesta');
+        await expect(tooltip).toContainText('85.7 % de satisfacción');
+        await expect(tooltip).toContainText('30 de 35 pares válidos');
+        await expect(tooltip).toContainText('Aceptable');
+        expect(await tooltip.evaluate(el=>el.getBoundingClientRect().left>=0 && el.getBoundingClientRect().right<=innerWidth)).toBe(true);
+        await chart.getByRole('heading').click();
         await expect(dimensions.first().locator('summary .report-chart')).toHaveAccessibleName(/50.0 % \(20 pares\).*50.0 % \(20 pares\)/);
         await expect(dimensions.last().locator('summary .report-empty-bar')).toBeVisible();
         if(process.env.REPORT_PREVIEW) {
@@ -338,6 +359,7 @@ try {
         await expect(panel.locator('.profile-stack,.profile-meter')).toHaveCount(0);
         await page.getByRole('tab',{name:'Reportes'}).click();
         await expect(overview.getByRole('status')).toContainText('No hay encuestas');
+        await expect(chart).toHaveCount(0);
         await expect(overview.locator('.report-kpis strong')).toHaveText(['0','0','—','—']);
         await expect(overview.locator('.report-track')).toHaveCount(0);
         for(const id of ['microred','eess','digitador']){
@@ -413,7 +435,8 @@ try {
             await automaticRefresh();
             expect(requests).toHaveLength(7);
         }
-        console.log('PASS dashboard navigation, filters and on-demand comparisons '+width);
+        expect(errors).toEqual([]);
+        console.log('PASS dashboard charts, navigation, filters and on-demand comparisons '+width);
         await page.close();
     }
 } finally {
