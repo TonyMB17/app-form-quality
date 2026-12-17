@@ -21,7 +21,7 @@ class ResultsExportController extends Controller
         $book = $export->build($data, $validated['seccion']);
         $path = tempnam(sys_get_temp_dir(), 'results-');
         try {
-            (new Xlsx($book))->save($path);
+            (new Xlsx($book))->setIncludeCharts(true)->save($path);
         } catch (\Throwable $error) {
             if (is_file($path)) unlink($path);
             throw $error;

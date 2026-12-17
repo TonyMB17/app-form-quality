@@ -7,6 +7,8 @@ use Database\Seeders\UsuarioPruebaSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Reader\IReader;
 use Tests\TestCase;
 
 class TableroTest extends TestCase
@@ -98,6 +100,31 @@ class TableroTest extends TestCase
         $this->getJson($url.'establecimientos&microred=CENTRO')->assertOk()->assertJsonCount(2, 'comparacion');
         $this->getJson($url.'microredes&eess='.$second)->assertOk()->assertJsonCount(1, 'comparacion')
             ->assertJsonPath('comparacion.0.encuestas', 1)->assertJsonPath('comparacion.0.items.0.satisfechos', 0);
+
+        // Two surveys at the first facility, one at the second. Both export paths must weight by pairs.
+        $this->survey($own, 2);
+        foreach (['completo', 'microredes', 'establecimientos'] as $section) {
+            $download = $this->get('/tablero/excel?microred=CENTRO&seccion='.$section)->assertOk();
+            $path = $download->baseResponse->getFile()->getPathname();
+            try {
+                $book = IOFactory::load($path);
+                if ($section !== 'establecimientos') {
+                    $networks = $book->getSheetByName('Microredes por pregunta');
+                    $this->assertSame(23, $networks->getHighestDataRow());
+                    $this->assertSame(3, $networks->getCell('G2')->getValue());
+                    $this->assertEqualsWithDelta(2 / 3, $networks->getCell('J2')->getValue(), 1e-12);
+                }
+                if ($section !== 'microredes') {
+                    $this->assertSame(45, $book->getSheetByName('EESS por pregunta')->getHighestDataRow());
+                }
+                if ($section !== 'completo') {
+                    $this->assertSame(3, $book->getSheetCount());
+                }
+                $book->disconnectWorksheets();
+            } finally {
+                unlink($path);
+            }
+        }
     }
 
     public function test_profile_distributions_include_zero_counts_and_count_each_filtered_survey_once(): void
@@ -143,6 +170,55 @@ class TableroTest extends TestCase
                     && !$byId[$other->id]['activo'] && $byId[$other->id]['realizadas'] === 0
                     && $accounts->every(fn ($account) => $account['meta'] === 2);
             }));
+
+        $response = $this->get('/tablero/excel?seccion=metas&periodo='.$this->periodo)->assertOk();
+        $path = $response->baseResponse->getFile()->getPathname();
+        try {
+            $book = IOFactory::load($path);
+            $values = array_column($book->getSheet(0)->toArray(null, false, false), 4, 3);
+            $this->assertEquals(0.5, $values['Avance conjunto']);
+            $this->assertSame(2, $values['Encuestas pendientes']);
+            $this->assertSame(1, $values['Encuestas adicionales']);
+            $this->assertSame(1, $values['Digitadores con pendientes']);
+            $this->assertSame(1, $values['Digitadores con meta alcanzada']);
+            $goals = $book->getSheetByName('Digitadores');
+            $this->assertSame($other->id, $goals->getCell('A2')->getValue());
+            $this->assertSame('Sin avance', $goals->getCell('K2')->getValue());
+            $this->assertSame('Inactiva', $goals->getCell('M2')->getValue());
+            $this->assertEquals(1.5, $goals->getCell('I3')->getValue());
+            $this->assertSame(1, $goals->getCell('L3')->getValue());
+            $this->assertSame('Meta alcanzada', $goals->getCell('K3')->getValue());
+            $this->assertNotEmpty($goals->getConditionalStyles('I2:I3'));
+            $book->disconnectWorksheets();
+        } finally {
+            unlink($path);
+        }
+    }
+
+    public function test_excel_without_a_started_period_leaves_progress_and_missing_rates_blank(): void
+    {
+        $own = User::sole()->establecimiento_id;
+        DB::table('periodos')->update(['estado' => 'borrador']);
+        $this->artisan('piloto:administrador', ['--eess' => [DB::table('establecimientos')->where('id', $own)->value('codigo_renipress')]])->assertSuccessful();
+        $this->actingAs(User::where('role', 'administrador')->sole());
+        $response = $this->get('/tablero/excel?seccion=completo')->assertOk();
+        $path = $response->baseResponse->getFile()->getPathname();
+        try {
+            $book = IOFactory::load($path, IReader::LOAD_WITH_CHARTS);
+            $goals = $book->getSheetByName('Digitadores');
+            $this->assertSame('Sin periodo', $goals->getCell('K2')->getValue());
+            foreach (['G2', 'I2', 'J2', 'L2'] as $cell) {
+                $this->assertNull($goals->getCell($cell)->getValue());
+            }
+            $this->assertSame(0, $book->getSheetByName('Dimensiones')->getChartCount());
+            $this->assertSame(0, $book->getSheetByName('Buen trato')->getChartCount());
+            $this->assertNull($book->getSheetByName('Buen trato')->getCell('H2')->getValue());
+            $this->assertSame('Sin datos válidos', $book->getSheetByName('Buen trato')->getCell('I2')->getValue());
+            $this->assertStringContainsString('Sin registros', $book->getSheetByName('Perfil de encuestados')->getCell('A2')->getValue());
+            $book->disconnectWorksheets();
+        } finally {
+            unlink($path);
+        }
     }
 
     public function test_dashboard_filter_scopes_surveys_to_an_authorized_digitador(): void
@@ -327,10 +403,29 @@ class TableroTest extends TestCase
         $response = $this->get('/tablero/excel?seccion=completo')->assertOk();
         $path = $response->baseResponse->getFile()->getPathname();
         try {
-            $book = \PhpOffice\PhpSpreadsheet\IOFactory::load($path);
-            $this->assertCount(11, $book->getAllSheets());
-            $this->assertSame('P22', $book->getSheetByName('Buen trato')->getCell('A8')->getValue());
-            $this->assertSame(28, $book->getSheetByName('Matriz de mejora')->getHighestDataRow());
+            $book = IOFactory::load($path, IReader::LOAD_WITH_CHARTS);
+            $this->assertSame(['Resumen', 'Dimensiones', 'Preguntas', 'Perfil de encuestados', 'Matriz de mejora',
+                'Buen trato', 'Digitadores', 'Microredes', 'Microredes por pregunta', 'Establecimientos', 'EESS por pregunta'],
+                $book->getSheetNames());
+            $this->assertSame("sheet://'Buen trato'!A1", $book->getSheet(0)->getCell('D20')->getHyperlink()->getUrl());
+            $dimensions = $book->getSheetByName('Dimensiones');
+            $this->assertSame('P01, P02, P03, P04, P05', $dimensions->getCell('H2')->getValue());
+            $this->assertSame(1, $dimensions->getChartCount());
+            $care = $book->getSheetByName('Buen trato');
+            $this->assertSame(['P01', 'P03', 'P09', 'P10', 'P17', 'P22'], array_column($care->rangeToArray('A3:A8'), 0));
+            $this->assertSame(1, $care->getChartCount());
+            $chart = $care->getChartByIndex(0);
+            $this->assertFalse($chart->getPlotVisibleOnly());
+            $series = $chart->getPlotArea()->getPlotGroupByIndex(0);
+            $this->assertStringEndsWith('!$G$3:$G$8', $series->getPlotValuesByIndex(0)->getDataSource());
+            $this->assertStringEndsWith('!$H$3:$H$8', $series->getPlotValuesByIndex(1)->getDataSource());
+            $matrix = $book->getSheetByName('Matriz de mejora');
+            $this->assertSame(28, $matrix->getHighestDataRow());
+            $this->assertSame(0, $matrix->getRowDimension(2)->getOutlineLevel());
+            $this->assertSame(1, $matrix->getRowDimension(3)->getOutlineLevel());
+            $this->assertSame('E5F3EC', $matrix->getStyle('I3')->getFill()->getStartColor()->getRGB());
+            $this->assertSame('FCE4E6', $matrix->getStyle('I5')->getFill()->getStartColor()->getRGB());
+            $this->assertSame('EEEEF2', $matrix->getStyle('I6')->getFill()->getStartColor()->getRGB());
             $q = $book->getSheetByName('Preguntas');
             $this->assertEquals(1, $q->getCell('E2')->getValue());
             $this->assertEquals(1, $q->getCell('H2')->getValue());

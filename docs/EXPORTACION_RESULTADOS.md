@@ -38,7 +38,7 @@ El documento histórico `REFERENCIA_EXCEL.md` contiene reglas provisionales anti
 - Sin pares válidos: porcentajes vacíos y etiqueta «Sin datos válidos», nunca 0 %.
 - Semáforo de INSATISFACCIÓN: menos de 40 % Aceptable (verde); de 40 % a 60 % inclusive En proceso (ámbar); más de 60 % Por mejorar (rojo). Clasificar sin redondear, mostrar un decimal.
 - Perfil: cantidad de encuestas de la categoría / total de encuestas filtradas; no personas únicas. Valores desconocidos se agrupan como «Sin dato».
-- Avance: realizadas del periodo de metas / meta vigente del establecimiento del digitador. Puede superar 100 %. Pendientes = máximo(meta − realizadas, 0). Sin periodo: «Sin periodo» y avance no aplicable. Mostrar el porcentaje con cero decimales, como el tablero.
+- Avance: realizadas del periodo de metas / meta vigente del establecimiento del digitador. Puede superar 100 %. Pendientes = máximo(meta − realizadas, 0). Sin periodo: «Sin periodo» y avance no aplicable. El porcentaje se muestra con un decimal. Si el redondeo confunde un avance pequeño con cero o una meta pendiente o superada con el 100 %, se muestran más decimales.
 
 ## Correspondencia con el aplicativo de consulta externa
 
@@ -52,21 +52,27 @@ El perfil incluye también tipo de paciente y personal que realizó la atención
 
 ## Hojas y columnas
 
-Todas las hojas respetarán los mismos filtros. RENIPRESS y códigos de pregunta se escribirán como texto para conservar ceros iniciales. No se incluirán contraseñas, DNI, fotografías ni registros individuales de pacientes.
+Todas las hojas respetan los filtros globales. RENIPRESS y códigos de pregunta se escriben como texto para conservar los ceros iniciales. El archivo excluye contraseñas, DNI, fotografías y registros individuales de pacientes.
+
+El resumen abre el libro con los indicadores generales, los filtros, la fecha de corte y un índice de enlaces internos. Cuando se incluye Digitadores, también presenta las metas del periodo. La descarga completa sigue este orden.
 
 | Hoja | Una fila por | Columnas |
 | --- | --- | --- |
 | Resumen | Indicador o metadato | Fecha/hora Lima, filtros y sus nombres, alcance temporal, periodos incluidos, periodo de metas, encuestas, establecimientos con encuestas, pares esperados/válidos/excluidos, satisfechos, insatisfechos, satisfacción, insatisfacción, estado y metodología |
-| Dimensiones | Dimensión | Dimensión, válidos, satisfechos, insatisfechos, satisfacción, insatisfacción, estado |
+| Dimensiones | Dimensión | Dimensión, válidos, satisfechos, insatisfechos, satisfacción, insatisfacción, estado, códigos de pregunta, pares excluidos |
 | Preguntas | Pregunta | Código P01–P22, dimensión, texto de expectativa, texto de percepción, válidos, satisfechos, insatisfechos, satisfacción, insatisfacción, estado, No aplica, Sin respuesta, vacíos anteriores |
+| Perfil de encuestados | Variable y categoría | Condición, sexo, tipo de paciente, seguro, estudios, personal y microred de atención. Cada fila indica cantidad, total de encuestas filtradas y porcentaje |
+| Matriz de mejora | Dimensión o pregunta | Cinco subtotales con sus preguntas, texto de percepción, conteos, porcentajes, estado y pares excluidos |
+| Buen trato | Grupo o pregunta | Total y seis preguntas con sus dimensiones, texto de percepción, conteos, porcentajes, estado y pares excluidos |
+| Digitadores | Cuenta digitadora | ID, nombre, establecimiento y microred actuales, encuestas en los filtros, periodo de metas, realizadas en el periodo, meta vigente, avance, pendientes, estado de avance, adicionales y estado de cuenta |
 | Microredes | Microred y dimensión | Microred, encuestas de la microred, dimensión, válidos, satisfechos, insatisfechos, satisfacción, insatisfacción, estado |
 | Microredes por pregunta | Microred y pregunta | Microred, encuestas, código, dimensión, textos de expectativa/percepción, válidos, satisfechos, insatisfechos, satisfacción, insatisfacción, estado |
 | Establecimientos | Establecimiento y dimensión | RENIPRESS, establecimiento, microred, encuestas del establecimiento, dimensión, válidos, satisfechos, insatisfechos, satisfacción, insatisfacción, estado |
 | EESS por pregunta | Establecimiento y pregunta | RENIPRESS, establecimiento, microred, encuestas, código, dimensión, textos de expectativa/percepción, válidos, satisfechos, insatisfechos, satisfacción, insatisfacción, estado |
-| Digitadores | Cuenta digitadora | ID de cuenta, nombre, establecimiento actual, microred actual, encuestas en los filtros (todos los periodos), periodo de metas, realizadas en ese periodo, meta vigente, avance, pendientes, estado |
-| Perfil de encuestados | Variable y categoría | Variable (microred, condición, sexo, estudios, seguro, tipo de paciente, personal), categoría, cantidad, total de encuestas filtradas, porcentaje |
 
-Las encuestas de una entidad se repiten en sus filas de dimensiones/preguntas como referencia: advertir que esa columna NO se suma entre filas. Para totales usar Resumen o una sola fila por entidad. No incluir subtotales mezclados con las filas de detalle.
+Dimensiones y Buen trato incluyen gráficos de barras apiladas vinculados a las celdas de satisfacción e insatisfacción. El gráfico de Buen trato excluye el total del grupo. Si no hay pares válidos en toda la sección, se omite el gráfico. Las barras de celda de insatisfacción, perfil y metas usan una escala del 0 al 100 %. El valor numérico conserva la precisión original aunque supere el 100 %.
+
+La matriz y Buen trato permiten contraer el detalle por grupo. Los totales quedan encima de sus preguntas. En las tablas planas, los autofiltros permiten explorar las filas descargadas sin recalcular el resumen. El número de encuestas de cada territorio se repite en sus filas. Para obtener el total se usa una sola fila por entidad o la hoja Resumen.
 
 ## Descarga por sección
 
@@ -88,7 +94,7 @@ Exportar todas las filas autorizadas, no solo las tarjetas visibles o la página
 
 El avance individual divide las encuestas realizadas en el periodo de metas entre la meta vigente. Puede superar el 100 %. Para calcular el avance conjunto se suma el menor valor entre lo realizado y la meta de cada digitador y se divide el resultado entre la suma de metas. Las encuestas adicionales se muestran por separado. Los pendientes se suman por digitador con un mínimo de cero.
 
-El estado «Sin avance» indica cero registros. «En curso» corresponde a una meta parcialmente cubierta y «Meta alcanzada» incluye las metas superadas. El filtro «Con pendientes» reúne los dos primeros estados. El orden y el estado seleccionados en la lista mantienen intactos los totales y la descarga de Excel.
+El estado «Sin avance» indica cero registros. «En curso» corresponde a una meta parcialmente cubierta y «Meta alcanzada» incluye las metas superadas. El filtro «Con pendientes» reúne los dos primeros estados. El archivo ordena primero por mayor cantidad de pendientes y luego por menor avance. El orden y el estado seleccionados en la lista mantienen intactos los totales y la descarga de Excel.
 
 ## Implementación
 
@@ -102,7 +108,7 @@ Obtener todos los datos de cada archivo con una lectura consistente. Calcular al
 
 Almacenar porcentajes como proporciones numéricas con formato de Excel. Conservar precisión y redondear solo la presentación. Escribir textos explícitamente como texto, sin interpretar fórmulas. Una exportación sin resultados tendrá encabezados, conteos y mensajes de ausencia de datos.
 
-## Validaciones previstas para implementación
+## Validaciones de la exportación
 
 - Coincidencia entre servicio, propiedades del tablero y celdas exportadas.
 - Permisos y filtros combinados, incluidas cuentas ajenas al ámbito.
