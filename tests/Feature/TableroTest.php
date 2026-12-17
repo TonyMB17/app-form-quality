@@ -315,6 +315,69 @@ class TableroTest extends TestCase
             ->where('buen_trato.insatisfaccion', null)->where('buen_trato.excluidos', 12));
     }
 
+    public function test_dashboard_and_workbook_match_hand_counted_pairs_beyond_the_first_page(): void
+    {
+        $digitador = User::sole();
+        $own = $digitador->establecimiento_id;
+        // Independent fixture: P01 ties, P21 always fails, P22 has just two valid pairs.
+        // P04 and P17 exercise legacy or incomplete answers, never a numeric pair.
+        foreach (range(1, 16) as $n) {
+            $id = DB::table('encuestas')->insertGetId([
+                'establecimiento_id' => $own, 'periodo_id' => $this->periodo,
+                'user_id' => $digitador->id, 'numero' => $n, 'fecha' => '2026-11-06',
+                'sexo' => $n <= 9 ? 1 : 2,
+            ]);
+            $pairs = [
+                1 => ['4', '4'], 2 => ['4', $n <= 8 ? '7' : '1'], 3 => ['4', $n <= 4 ? '7' : '1'],
+                4 => ['7', '99'], 9 => ['4', $n <= 3 ? '7' : ($n <= 5 ? '1' : 'Sin respuesta')],
+                10 => ['4', $n <= 2 ? '7' : ($n <= 5 ? '1' : 'No aplica')],
+                17 => ['7', null], 21 => ['7', '1'], 22 => ['4', $n === 1 ? '7' : ($n === 2 ? '1' : null)],
+            ];
+            $rows = [];
+            foreach (range(1, 22) as $number) {
+                [$e, $p] = $pairs[$number] ?? ['No aplica', 'No aplica'];
+                $rows[] = ['encuesta_id' => $id, 'item' => $number, 'expectativa' => $e, 'percepcion' => $p];
+            }
+            DB::table('respuestas')->insert($rows);
+        }
+        $this->artisan('piloto:administrador', ['--eess' => [DB::table('establecimientos')->where('id', $own)->value('codigo_renipress')]])->assertSuccessful();
+        $this->actingAs(User::where('role', 'administrador')->sole());
+        $filters = http_build_query(['periodo' => $this->periodo, 'digitador' => $digitador->id, 'eess' => $own]);
+        foreach ([1 => 15, 2 => 1] as $page => $size) {
+            $this->get('/tablero?'.$filters.'&page='.$page)->assertInertia(fn (AssertableInertia $p) => $p
+                ->has('encuestas.data', $size)->where('encuestas.total', 16)
+                ->where('resumen.validos', 76)->where('resumen.satisfechos', 34)->where('resumen.excluidos', 276)
+                ->where('resumen.satisfaccion', 34 / 76)->where('resumen.estado', 'En proceso')
+                ->where('dimensiones.0.satisfaccion', 28 / 48)
+                ->where('dimensiones.1.insatisfaccion', 0.4)->where('dimensiones.1.estado', 'En proceso')
+                ->where('dimensiones.2.insatisfaccion', 0.6)->where('dimensiones.2.estado', 'En proceso')
+                ->where('dimensiones.3.satisfaccion', null)->where('dimensiones.4.satisfaccion', 1 / 18)
+                ->where('buen_trato.satisfaccion', 26 / 44)->where('buen_trato.excluidos', 52)
+                ->where('datos_generales.distribuciones.sexo.0.total', 9)->where('datos_generales.cuentas.0.realizadas', 16));
+        }
+        $download = $this->get('/tablero/excel?seccion=completo&'.$filters)->assertOk();
+        $path = $download->baseResponse->getFile()->getPathname();
+        try {
+            $book = IOFactory::load($path);
+            $summary = array_column($book->getSheetByName('Resumen')->toArray(null, false, false), 1, 0);
+            $this->assertSame(16, $summary['Encuestas']);
+            $this->assertSame(276, $summary['Pares excluidos']);
+            $this->assertEqualsWithDelta(34 / 76, $summary['Satisfacción'], 1e-12);
+            foreach (['Dimensiones' => 'E2', 'Matriz de mejora' => 'G2', 'Microredes' => 'G2', 'Establecimientos' => 'I2'] as $tab => $cell) {
+                $this->assertEqualsWithDelta(28 / 48, $book->getSheetByName($tab)->getCell($cell)->getValue(), 1e-12, $tab);
+            }
+            $this->assertNull($book->getSheetByName('Dimensiones')->getCell('E5')->getValue());
+            $this->assertSame('En proceso', $book->getSheetByName('Dimensiones')->getCell('G4')->getValue());
+            $this->assertEqualsWithDelta(26 / 44, $book->getSheetByName('Buen trato')->getCell('G2')->getValue(), 1e-12);
+            $this->assertSame(16, $book->getSheetByName('Digitadores')->getCell('G2')->getValue());
+            $profile = collect($book->getSheetByName('Perfil de encuestados')->toArray(null, false, false));
+            $this->assertSame(9 / 16, $profile->firstWhere(1, 'Masculino')[4]);
+            $book->disconnectWorksheets();
+        } finally {
+            unlink($path);
+        }
+    }
+
     public function test_official_period_default_and_explicit_scope_match_across_tabs_and_excel(): void
     {
         $this->travelTo(\Carbon\Carbon::parse('2026-12-16 11:00', 'America/Lima'));
