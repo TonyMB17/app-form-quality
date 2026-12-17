@@ -143,9 +143,9 @@ class ResultsData
             ->select('user_id')->selectRaw('COUNT(*) as total')->groupBy('user_id')->pluck('total', 'user_id');
         $accounts = DB::table('users as u')->join('establecimientos as s', 's.id', '=', 'u.establecimiento_id')
             ->where('u.role', 'digitador')->whereIn('s.id', $facilities->pluck('id'))
-            ->orderBy('u.name')->get(['u.id', 'u.name', 's.nombre as establecimiento', 's.microred', 's.meta_encuestas'])
+            ->orderBy('u.name')->get(['u.id', 'u.name', 'u.activo', 's.nombre as establecimiento', 's.microred', 's.meta_encuestas'])
             ->when(!empty($filters['digitador']), fn ($users) => $users->where('id', $filters['digitador']))
-            ->map(fn ($u) => ['id' => $u->id, 'nombre' => $u->name, 'establecimiento' => $u->establecimiento, 'microred' => $u->microred,
+            ->map(fn ($u) => ['id' => $u->id, 'nombre' => $u->name, 'activo' => (bool) $u->activo, 'establecimiento' => $u->establecimiento, 'microred' => $u->microred,
                 'encuestas' => (int) ($byUser[$u->id] ?? 0), 'realizadas' => (int) ($avanceMeta[$u->id] ?? 0), 'meta' => (int) $u->meta_encuestas])->values();
         return [
             'datos_generales' => ['distribuciones' => $demographics, 'cuentas' => $accounts, 'microredes' => (clone $q)->select('s.microred as nombre')->selectRaw('COUNT(*) as total')->groupBy('s.microred')->get(),

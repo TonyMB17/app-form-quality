@@ -43,8 +43,14 @@ function report(encuestas, {noValidPairs=false, equipmentPairs=0}={}) {
 }
 const periodos = [{id:2, nombre:'Noviembre', oficial:true}, {id:1, nombre:'Capacitación', oficial:false}];
 const buckets = counts=>Object.entries(counts).map(([nombre,total])=>({nombre,total}));
+const accounts = [
+    {id:67,nombre:'Ana Torres',establecimiento:'Curahuasi',microred:'Curahuasi',activo:true,meta:5,realizadas:5,encuestas:8},
+    {id:68,nombre:'Rosa Díaz',establecimiento:'Curahuasi',microred:'Curahuasi',activo:true,meta:5,realizadas:0,encuestas:0},
+    {id:69,nombre:'Luis Salas',establecimiento:'Tamburco',microred:'Abancay',activo:true,meta:3,realizadas:1,encuestas:2},
+    {id:70,nombre:'María Rojas',establecimiento:'Centenario',microred:'Abancay',activo:false,meta:2,realizadas:4,encuestas:4},
+];
 const profile = {
-    cuentas:[], periodo_meta:periodos[0],
+    cuentas:accounts, periodo_meta:periodos[0],
     distribuciones:{
         condicion:buckets({Usuario:8,'Acompañante':2}),
         sexo:buckets({Masculino:4,Femenino:6}),
@@ -78,7 +84,9 @@ const server=createServer((req,res)=>{
         page.props.filtros=Object.fromEntries(url.searchParams);
         if(page.props.filtros.periodo==='1') {
             Object.assign(page.props,report(0));
-            page.props.datos_generales={...profile, distribuciones:{}, microredes:[]};
+            const scope=accounts.filter(a=>!page.props.filtros.digitador || a.id===Number(page.props.filtros.digitador));
+            page.props.datos_generales={...profile, distribuciones:{}, microredes:[], periodo_meta:periodos[1],
+                cuentas:scope.map(a=>({...a,realizadas:0,encuestas:0}))};
         } else if (page.props.filtros.microred) Object.assign(page.props,report(10,{noValidPairs:true}));
         else if (page.props.filtros.eess) Object.assign(page.props,report(10,{equipmentPairs:5}));
         page.props.periodo_seleccionado=periodos.find(p=>String(p.id)===page.props.filtros.periodo)?.nombre ?? null;
@@ -339,9 +347,56 @@ try {
         }
         await page.getByRole('tab',{name:'Avance de metas'}).click();
         await expect(page.getByRole('heading',{name:'Avance de metas por digitador'})).toBeVisible();
+        const goals=page.locator('.goals-panel');
+        const people=goals.getByRole('listitem');
+        const names=people.locator('.goals-person strong');
+        const summary=goals.getByRole('group',{name:'Resumen del avance de metas'});
+        const goalFilters=goals.getByRole('group',{name:'Filtrar digitadores por avance'});
+        await expect(goals.locator('.goals-intro')).toContainText('Capacitación');
+        await expect(names).toHaveText(['Ana Torres']);
+        await expect(summary.locator('strong')).toHaveText(['0 %','5','0 de 1','0']);
+        await goalFilters.getByRole('button',{name:/Meta alcanzada/}).click();
+        await expect(goals.getByRole('status')).toContainText('No hay digitadores en este grupo');
+        await goalFilters.getByRole('button',{name:/Todos/}).click();
         await page.getByRole('button',{name:'Limpiar filtros'}).click();
         await expect(page).toHaveURL('http://127.0.0.1:5198/tablero?periodo=todos');
         await expect(page.getByRole('button',{name:'Limpiar filtros'})).toBeDisabled();
+        await expect(goals.locator('.goals-period')).toContainText('Noviembre');
+        await expect(summary.locator('strong')).toHaveText(['53.3 %','7','2 de 4','10']);
+        await expect(summary).toContainText('8 de 15 requeridas');
+        await expect(names).toHaveText(['Rosa Díaz','Luis Salas','Ana Torres','María Rojas']);
+        await expect(people.locator('.goals-pending strong')).toHaveText(['5','2','0','0']);
+        await expect(people.last()).toContainText('Cuenta inactiva');
+        await expect(people.last()).toContainText('200 %');
+        await expect(people.last()).toContainText('+2 adicionales');
+        await expect(people.last().getByRole('progressbar')).toHaveAttribute('aria-valuenow','2');
+        await expect(people.last().getByRole('progressbar')).toHaveAttribute('aria-valuetext','4 de 2 encuestas');
+        for(const screenWidth of [width,extraWidth]){
+            await page.setViewportSize({width:screenWidth,height:850});
+            expect(await goals.evaluate(el=>el.scrollWidth<=el.clientWidth && el.getBoundingClientRect().right<=innerWidth)).toBe(true);
+            if(process.env.REPORT_PREVIEW){
+                await goals.evaluate(el=>el.scrollIntoView());
+                await page.screenshot({animations:'disabled',path:process.env.REPORT_PREVIEW+screenWidth+'-goals.png'});
+            }
+        }
+        await page.setViewportSize({width,height:850});
+        const pending=goalFilters.getByRole('button',{name:/Con pendientes/});
+        if(width<500) await pending.tap();
+        else await pending.press('Enter');
+        await expect(names).toHaveText(['Rosa Díaz','Luis Salas']);
+        await expect(summary.locator('strong')).toHaveText(['53.3 %','7','2 de 4','10']);
+        await refresh.click();
+        await expect(refresh).toBeEnabled();
+        await expect(pending).toHaveAttribute('aria-pressed','true');
+        await expect(names).toHaveText(['Rosa Díaz','Luis Salas']);
+        await goals.getByRole('combobox').selectOption('name');
+        await expect(names).toHaveText(['Luis Salas','Rosa Díaz']);
+        await goalFilters.getByRole('button',{name:/Sin avance/}).click();
+        await expect(names).toHaveText(['Rosa Díaz']);
+        await goalFilters.getByRole('button',{name:/En curso/}).click();
+        await expect(names).toHaveText(['Luis Salas']);
+        await goalFilters.getByRole('button',{name:/Meta alcanzada/}).click();
+        await expect(names).toHaveText(['Ana Torres','María Rojas']);
         for(const tab of await page.getByRole('tab').all()){
             await tab.click();
             expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);

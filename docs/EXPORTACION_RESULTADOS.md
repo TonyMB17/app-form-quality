@@ -9,7 +9,8 @@ El servicio ResultsData comparte filtros y cálculos entre el tablero y la ruta 
 - `app/Support/EncuestaItems.php`: catálogo de preguntas y dimensiones.
 - `resources/js/components/ResultsOverview.tsx`: porcentajes y semáforo.
 - `resources/js/components/ResultsComparison.tsx`: agrupación territorial ponderada.
-- `resources/js/components/RespondentStats.tsx`: perfil y avance de metas.
+- `resources/js/components/RespondentStats.tsx`: perfil de encuestados.
+- `resources/js/components/GoalProgress.tsx`: avance individual y resumen de metas.
 - `tests/Feature/TableroTest.php`: pruebas existentes de cálculos y ámbito.
 
 El documento histórico `REFERENCIA_EXCEL.md` contiene reglas provisionales antiguas sobre 99 y obligatoriedad. No debe utilizarse para sustituir el comportamiento actual.
@@ -21,7 +22,7 @@ El documento histórico `REFERENCIA_EXCEL.md` contiene reglas provisionales anti
 3. Sin parámetro de periodo se abre el último oficial iniciado que no sea borrador, aunque haya finalizado. Si no hay ninguno, se muestran todos. «Limpiar filtros» envía `periodo=todos` e incluye las capacitaciones. El administrador global marca los periodos oficiales en Publicación. La migración solo marca la campaña de noviembre de 2026 si coinciden su nombre y horarios confirmados.
 4. Las metas usan la campaña seleccionada. Con todos los periodos se toma la abierta o la última iniciada fuera de borrador. El archivo indica cuál se usó.
 5. El establecimiento de una encuesta es el registrado en ella; el establecimiento y la meta del digitador son los actuales de su cuenta. Un traslado puede explicar diferencias. No existe una meta histórica por periodo.
-6. No se filtran las cuentas inactivas en la lista actual de digitadores. Se conservarán en la exportación.
+6. El tablero identifica las cuentas inactivas. Tanto el resumen como la exportación las incluyen dentro del ámbito autorizado.
 7. Las comparaciones conservan establecimientos sin encuestas dentro del ámbito territorial, incluso con filtro de digitador. Se exportarán con conteos cero y estado sin datos.
 
 ## Reglas de cálculo
@@ -82,6 +83,12 @@ Cada descarga contiene la hoja Resumen con los filtros y el periodo de metas.
 La comparación territorial desplegada en Reportes habilita su propia opción en el menú Excel. El reporte completo contiene once hojas, incluidas las cuatro territoriales. Los subtotales de grupo de Matriz y Buen trato se identifican como «Total» y no se deben sumar con sus preguntas.
 
 Exportar todas las filas autorizadas, no solo las tarjetas visibles o la página de 15 encuestas. El cambio visual Dimensiones/Preguntas no es un filtro de datos: la descarga territorial incluirá ambas hojas.
+
+## Avance de metas
+
+El avance individual divide las encuestas realizadas en el periodo de metas entre la meta vigente. Puede superar el 100 %. Para calcular el avance conjunto se suma el menor valor entre lo realizado y la meta de cada digitador y se divide el resultado entre la suma de metas. Las encuestas adicionales se muestran por separado. Los pendientes se suman por digitador con un mínimo de cero.
+
+El estado «Sin avance» indica cero registros. «En curso» corresponde a una meta parcialmente cubierta y «Meta alcanzada» incluye las metas superadas. El filtro «Con pendientes» reúne los dos primeros estados. El orden y el estado seleccionados en la lista mantienen intactos los totales y la descarga de Excel.
 
 ## Implementación
 

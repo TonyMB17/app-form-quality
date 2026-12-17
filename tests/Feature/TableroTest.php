@@ -120,6 +120,31 @@ class TableroTest extends TestCase
             ->where('datos_generales.distribuciones.personal', fn ($rows) => $rows->pluck('total', 'nombre')->get('Sin dato') === 1));
     }
 
+    public function test_goals_keep_individual_targets_including_inactive_and_zero_survey_accounts(): void
+    {
+        $first = User::sole();
+        $own = $first->establecimiento_id;
+        DB::table('establecimientos')->where('id', $own)->update(['meta_encuestas' => 2]);
+        $other = User::create(['name' => 'Zeta prueba', 'dni' => '99000031', 'password' => 'test-password']);
+        $other->role = 'digitador';
+        $other->establecimiento_id = $own;
+        $other->activo = false;
+        $other->save();
+        foreach (range(1, 3) as $number) {
+            $this->survey($own, $number, $first->id);
+        }
+        $this->artisan('piloto:administrador', ['--eess' => [DB::table('establecimientos')->where('id', $own)->value('codigo_renipress')]])->assertSuccessful();
+        $this->actingAs(User::where('role', 'administrador')->sole());
+        $this->get('/tablero?periodo='.$this->periodo)->assertInertia(fn (AssertableInertia $p) => $p
+            ->has('datos_generales.cuentas', 2)
+            ->where('datos_generales.cuentas', function ($accounts) use ($first, $other) {
+                $byId = $accounts->keyBy('id');
+                return $byId[$first->id]['activo'] && $byId[$first->id]['realizadas'] === 3
+                    && !$byId[$other->id]['activo'] && $byId[$other->id]['realizadas'] === 0
+                    && $accounts->every(fn ($account) => $account['meta'] === 2);
+            }));
+    }
+
     public function test_dashboard_filter_scopes_surveys_to_an_authorized_digitador(): void
     {
         $eess = User::sole()->establecimiento_id;

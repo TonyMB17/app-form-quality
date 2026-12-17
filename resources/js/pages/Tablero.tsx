@@ -3,7 +3,8 @@ import ResultsDownload from '../components/ResultsDownload';
 import ImprovementMatrix from '../components/ImprovementMatrix';
 import GoodCare from '../components/GoodCare';
 import SearchableFilter from '../components/SearchableFilter';
-import RespondentStats, { GoalProgress, type RespondentData } from '../components/RespondentStats';
+import RespondentStats, { type RespondentData } from '../components/RespondentStats';
+import GoalProgress from '../components/GoalProgress';
 import ResultsComparison from '../components/ResultsComparison';
 import ResultsOverview, { type Grupo, type ReportData } from '../components/ResultsOverview';
 import { AdminPageHeader, AppHeader, Pagination } from '../components/Interface';
@@ -116,7 +117,7 @@ export default function Tablero(p: Props) {
         {tabs.map(({ key }) => <div key={key} role="tabpanel" id={`panel-${key}`} aria-labelledby={`tab-${key}`}
             hidden={tab !== key} tabIndex={0}>
             {tab === key && key === 'variables' && <RespondentStats data={p.datos_generales} total={p.resumen.encuestas} />}
-            {tab === key && key === 'metas' && <GoalProgress data={p.datos_generales} />}
+            {tab === key && key === 'metas' && <GoalProgress data={p.datos_generales} allPeriods={p.filtros.periodo === 'todos'} />}
             {tab === key && key === 'matriz' &&
                 <ImprovementMatrix resumen={p.resumen} dimensiones={p.dimensiones} items={p.items} />}
             {tab === key && key === 'buen_trato' &&
